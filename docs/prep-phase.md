@@ -24,13 +24,14 @@ https://claude.ai/artifact/CAgvg3ZSqcndcZYEjiUEDq (boards 4 and 4b).
 
 ### Inventory and the Pack
 
-- **Each character carries 4 items, and all 4 count in the auto-battle.** Only character
-  inventories fight. The Pack stays out of battle.
-- **Weight:** items are Light or Heavy. Characters who specialise in carrying can hold Heavy
-  items; the others carry Light items and have advantages elsewhere. Carrying is a character
-  trait alongside health, damage and the rest. A carrier gets a quiet glyph on their portrait.
-- **Party Pack (trial, ship it to see how it feels).** One shared Pack, not unlimited, possibly
-  upgradeable. Any character can send to it or retrieve from it at any time. Sending is free,
+- **Only character inventories fight.** Everything a character carries counts in the
+  auto-battle. The Pack stays out of battle.
+- **Weight, not slots or classes.** Every item has a weight cost. Every character has a Carry
+  maximum, a stat alongside health and damage, so a strong carrier and a light one differ by how
+  much they can hold, not by which items they may touch. (Replaces the Light/Heavy split.)
+- **Carry grows inside a film**, like a resource, and so does the Pack's limit.
+- **Party Pack (trial, ship it to see how it feels).** One shared Pack with its own weight limit.
+  Any character can send to it or retrieve from it at any time. Sending is free,
   retrieving costs Time. Using an item from the Pack (eating the snack bar) also costs Time.
 - **Swapping costs one retrieve.** Inventory to Pack is free and Pack to inventory costs Time.
   That is the intended price of a swap.
@@ -43,14 +44,19 @@ https://claude.ai/artifact/CAgvg3ZSqcndcZYEjiUEDq (boards 4 and 4b).
 | Walk | 0:01 per tile | Simplest unit on the counter |
 | Retrieve or use from the Pack | 0:01 | Smallest cost that still makes it a decision |
 | Hand to an adjacent friend | free | Cheaper than the Pack, so it is worth standing together |
-| Pack slots | 4 | Fits one row on the tray at 390px |
+| Item weights | 1 (knife, flashlight, snack) to 4 (axe, chainsaw) | Small integers read at a glance |
+| Starting Carry | Final Girl 5, a strong friend 8, a light friend 4 | A strong carrier fits an axe plus kit |
+| Pack limit | 6 | About three ordinary items |
 | Tag cap | the focused character's 4 nearest objects | Proposed clutter rule |
 
 ## Open questions
 
-- **Can a Light carrier hold a Heavy item at all?** Strict reading: no. That makes handing off
-  matter (Nadia finds the axe, passes it to Rex), but a solo Final Girl run turns every Heavy
-  find into dead loot. Alternative: anyone can carry Heavy, but it takes 2 of the 4 slots unless
-  you specialise (Diablo's strength requirement vs. Resident Evil 4's attaché case).
-- How does the Pack upgrade: inside a film (find a bigger bag), or across films in the story
-  layer (a gift from a customer)?
+- **Is there still a slot cap on top of weight?** An earlier idea was a flat 4 items. Weight alone
+  lets a high-Carry friend hold eight 1-weight trinkets, and every item fights. A cap of 4 keeps
+  the auto-battle readable. Recommend keeping both: 4 slots, and weight decides what fits.
+- **How does Carry grow in a film?** Candidates: found gear (a backpack, a tool belt), an act
+  break, or a choice that trades another stat. Found gear fits "everything costs Time".
+- **What happens when Carry drops** (a status, a wound)? Overweight characters need a defined
+  consequence: slowed walking costs more Time, or they must drop something.
+- Showing weight: a fill bar under the inventory is a pool the player can see change, which is
+  the Titanpact mana exception to "a bare number never gets a screen".
