@@ -29,6 +29,8 @@ https://claude.ai/artifact/CAgvg3ZSqcndcZYEjiUEDq (boards 4 and 4b).
 - **Weight, not slots or classes.** Every item has a weight cost. Every character has a Carry
   maximum, a stat alongside health and damage, so a strong carrier and a light one differ by how
   much they can hold, not by which items they may touch. (Replaces the Light/Heavy split.)
+- **4 slots plus weight.** A character holds at most 4 items, and their total weight must fit
+  under Carry. Slots keep the auto-battle readable; weight decides what fits.
 - **Carry grows inside a film**, like a resource, and so does the Pack's limit.
 - **Party Pack (trial, ship it to see how it feels).** One shared Pack with its own weight limit.
   Any character can send to it or retrieve from it at any time. Sending is free,
@@ -51,9 +53,6 @@ https://claude.ai/artifact/CAgvg3ZSqcndcZYEjiUEDq (boards 4 and 4b).
 
 ## Open questions
 
-- **Is there still a slot cap on top of weight?** An earlier idea was a flat 4 items. Weight alone
-  lets a high-Carry friend hold eight 1-weight trinkets, and every item fights. A cap of 4 keeps
-  the auto-battle readable. Recommend keeping both: 4 slots, and weight decides what fits.
 - **How does Carry grow in a film?** Candidates: found gear (a backpack, a tool belt), an act
   break, or a choice that trades another stat. Found gear fits "everything costs Time".
 - **What happens when Carry drops** (a status, a wound)? Overweight characters need a defined
