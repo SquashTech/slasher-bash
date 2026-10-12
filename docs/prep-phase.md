@@ -17,29 +17,40 @@ https://claude.ai/artifact/CAgvg3ZSqcndcZYEjiUEDq (boards 4 and 4b).
   preview shows the path, the end position, the Time before and after, and Confirm / Cancel. The
   player never spends Time by accident.
 - **Bottom tray:** a cast strip (Final Girl plus recruited friends, each with health). Tapping a
-  character focuses them, and the tray shows that character's Hands.
-- **Party Pack (trial, ship it to see how it feels).** One shared Pack for the whole party.
-  Any character can send an item to the Pack or retrieve one at any time. Sending is free.
-  Retrieving costs Time.
+  character focuses them, and the tray shows that character's inventory.
 - **Searching is a gamble.** Drawers, chests and fridges hide their contents until searched.
   Some archetypes can reduce the variance.
 - **Never too many tags on the board.** Clutter is a bug.
+
+### Inventory and the Pack
+
+- **Each character carries 4 items, and all 4 count in the auto-battle.** Only character
+  inventories fight. The Pack stays out of battle.
+- **Weight:** items are Light or Heavy. Characters who specialise in carrying can hold Heavy
+  items; the others carry Light items and have advantages elsewhere. Carrying is a character
+  trait alongside health, damage and the rest. A carrier gets a quiet glyph on their portrait.
+- **Party Pack (trial, ship it to see how it feels).** One shared Pack, not unlimited, possibly
+  upgradeable. Any character can send to it or retrieve from it at any time. Sending is free,
+  retrieving costs Time. Using an item from the Pack (eating the snack bar) also costs Time.
+- **Swapping costs one retrieve.** Inventory to Pack is free and Pack to inventory costs Time.
+  That is the intended price of a swap.
+- **Handing an item to an adjacent friend** is allowed. Watch for fiddliness in play.
 
 ## Placeholder values (flagged, not decided)
 
 | Value | Placeholder | Why |
 |---|---|---|
 | Walk | 0:01 per tile | Simplest unit on the counter |
-| Retrieve from Pack | 0:01 | Smallest cost that still makes it a decision |
-| Hands per character | 2 | Fight with one, hold a tool in the other |
+| Retrieve or use from the Pack | 0:01 | Smallest cost that still makes it a decision |
+| Hand to an adjacent friend | free | Cheaper than the Pack, so it is worth standing together |
 | Pack slots | 4 | Fits one row on the tray at 390px |
 | Tag cap | the focused character's 4 nearest objects | Proposed clutter rule |
 
 ## Open questions
 
-- Does the Pack exist during an attack? If only Hands fight, the Pack never enters the
-  auto-battle, and Hands loadout is what prep is building toward.
-- Is a Pack consumable (the snack bar) used straight from the Pack, or retrieved first?
-- Hands to Pack is free and Pack to Hands costs Time, so swapping a weapon costs one retrieve.
-  Is that the intended price of a swap?
-- Handing an item directly to an adjacent friend: free, the retrieve cost, or not allowed?
+- **Can a Light carrier hold a Heavy item at all?** Strict reading: no. That makes handing off
+  matter (Nadia finds the axe, passes it to Rex), but a solo Final Girl run turns every Heavy
+  find into dead loot. Alternative: anyone can carry Heavy, but it takes 2 of the 4 slots unless
+  you specialise (Diablo's strength requirement vs. Resident Evil 4's attaché case).
+- How does the Pack upgrade: inside a film (find a bigger bag), or across films in the story
+  layer (a gift from a customer)?
