@@ -5,12 +5,13 @@ import { KILLERS } from '../data/killers';
 import { SKILLS } from '../data/skills';
 import { swingOf } from '../engine/battle';
 import { act, aimAt, apply, clock, film, hasRoom, isLive, member, place, preview, spotLabel, travelCost } from '../engine/run';
-import type { Command, GameEvent, Preview, RunState, SpotDef } from '../engine/types';
+import type { Command, GameEvent, Member, Preview, RunState, SpotDef } from '../engine/types';
 import { art } from './art';
 import { sfx } from './audio';
 import { Backdrop } from './Backdrop';
 import { MuteButton } from './Front';
 import { ItemIcon } from './ItemIcon';
+import { Delta, Glyph, Lines, ROLES, RoleTag, secs } from './Notation';
 
 type Ready = Extract<Preview, { ok: true }>;
 type Interact = Extract<Command, { t: 'interact' }>;
@@ -47,6 +48,22 @@ function Blade() {
       <path d="M2 14 L11 5 L14 2 L13 6 L4 15 Z" fill="none" stroke="currentColor" strokeWidth="1.5" />
     </svg>
   );
+}
+
+/** The item an interaction would hand over, when it is known before the tap. */
+function incoming(run: RunState, cmd: Interact): string | null {
+  for (const p of act(run).places) for (const s of p.spots) {
+    if (s.id !== cmd.spot) continue;
+    const floor = run.spots[s.id].floor;
+    if (floor.length) return floor[0];
+    if (s.kind === 'pick' && cmd.option !== undefined) { const o = s.offers[cmd.option]; return 'item' in o ? o.item : null; }
+  }
+  return null;
+}
+
+function holding(run: RunState, m: Member, item: string, drop?: number): string[] {
+  if (!hasRoom(run, m) && drop !== undefined) return m.items.map((x, i) => (i === drop ? item : x));
+  return [...m.items, item];
 }
 
 /** What a tap on this spot would cost the focused character, or null when it can't be done. */
@@ -235,6 +252,7 @@ export function Prep({ run, onResult }: { run: RunState; onResult: (s: RunState,
                 <span className="cname">{CAST[m.id].name.toUpperCase()}</span>
                 {m.id === target && <Crosshair />}
               </button>
+              <RoleTag id={m.id} />
               <span className="hp"><i style={{ width: `${(m.hp / m.maxHp) * 100}%` }} /></span>
               <div className="slots">
                 {Array.from({ length: f.slots }, (_, i) => {
@@ -255,6 +273,12 @@ export function Prep({ run, onResult }: { run: RunState; onResult: (s: RunState,
       {pending && pv && (
         <div className="confirm">
           <div className="what">{pv.label}</div>
+          {pending.cmd.t === 'interact' && (() => {
+            const cmd = pending.cmd;
+            const item = incoming(run, cmd);
+            const m = member(run, cmd.who);
+            return item && m ? <Delta m={m} items={holding(run, m, item, cmd.drop)} /> : null;
+          })()}
           <div className="times">{clock(pv.timeBefore)} <b>→</b> {clock(pv.timeAfter)}</div>
           {pv.loses.length > 0 && <div className="warn">{pv.loses.join(' and ')} will be gone.</div>}
           {pv.attackAfter && <div className="warn">He comes for you once this is done.</div>}
@@ -276,7 +300,7 @@ export function Prep({ run, onResult }: { run: RunState; onResult: (s: RunState,
               <ItemIcon id={id} />
               <div><h3>{ITEMS[id].name}</h3><div className="sub">{CAST[sheetMember.id].name} carries it</div></div>
             </div>
-            <p>{ITEMS[id].blurb}</p>
+            <Lines hooks={ITEMS[id].hooks} />
             <div className="acts">
               {ITEMS[id].hooks.some((h) => h.on === 'use') && (
                 <button className="btn primary" onClick={() => ask({ t: 'use', who: sheetMember.id, slot: sheet.slot })}>Use it now · {clock(f.costs.use)}</button>
@@ -287,7 +311,7 @@ export function Prep({ run, onResult }: { run: RunState; onResult: (s: RunState,
                   const p = preview(run, cmd);
                   if (p.ok) perform(cmd);
                   else ask(cmd);
-                }}>Hand it to {CAST[o.id].name}</button>
+                }}>Hand it to {CAST[o.id].name}{hasRoom(run, o) && <Delta m={o} items={[...o.items, id]} />}</button>
               ))}
               <button className="btn ghost" onClick={() => setSheet(null)}>Close</button>
             </div>
@@ -297,15 +321,23 @@ export function Prep({ run, onResult }: { run: RunState; onResult: (s: RunState,
 
       {sheet?.k === 'who' && sheetMember && (() => {
         const s = swingOf(sheetMember, false);
+        const c = CAST[sheetMember.id];
+        const r = ROLES[c.role];
         return (
           <div className="sheet itemsheet">
             <div className="head">
-              <img className="px portrait" src={art(CAST[sheetMember.id].sprite)} alt="" />
-              <div><h3>{CAST[sheetMember.id].name}</h3><div className="sub">{CAST[sheetMember.id].blurb}</div></div>
+              <img className="px portrait" src={art(c.sprite)} alt="" />
+              <div><h3>{c.name}</h3><div className="sub">{c.archetype}</div></div>
             </div>
-            <p className="stat">Hits for {s.damage}, every {(s.interval / 1000).toFixed(1)} seconds.{sheetMember.id === target ? ' He goes for this one first.' : ''}</p>
+            <div className={`roleline r-${c.role}`}><Glyph k={r.glyph} size={30} /><div><b>{r.name}</b><span>{r.line}</span></div></div>
+            <div className="stats">
+              <span className="f-heal">Health {sheetMember.hp}/{sheetMember.maxHp}</span>
+              <span className="f-hit">Hit {s.damage}</span>
+              <span className="f-swing">Swing {secs(s.interval)}</span>
+            </div>
+            {sheetMember.id === target && <p className="stat">He goes for this one first.</p>}
             <div className="skills">
-              {sheetMember.skills.map((k) => <div key={k} className="skill"><SkillPip /><div><b>{SKILLS[k].name}</b><span>{SKILLS[k].blurb}</span></div></div>)}
+              {sheetMember.skills.map((k) => <div key={k} className="skill"><b>{SKILLS[k].name}</b><Lines hooks={SKILLS[k].hooks} /></div>)}
             </div>
             <div className="acts"><button className="btn ghost" onClick={() => setSheet(null)}>Close</button></div>
           </div>
@@ -320,10 +352,15 @@ export function Prep({ run, onResult }: { run: RunState; onResult: (s: RunState,
             <h3>{s.name}</h3>
             <div className="offers">
               {s.offers.map((o, i) => (
-                <button key={i} className="offer" onClick={() => ask({ t: 'interact', who: focus.id, spot: s.id, option: i })}>
+                <div key={i} className="offer">
                   {'item' in o ? <ItemIcon id={o.item} /> : <span className="skillface"><SkillPip /></span>}
-                  <span><b>{'item' in o ? ITEMS[o.item].name : SKILLS[o.skill].name}</b><span>{'item' in o ? ITEMS[o.item].blurb : SKILLS[o.skill].blurb}</span></span>
-                </button>
+                  <div className="body">
+                    <b>{'item' in o ? ITEMS[o.item].name : SKILLS[o.skill].name}</b>
+                    <Lines hooks={'item' in o ? ITEMS[o.item].hooks : SKILLS[o.skill].hooks} />
+                    {'item' in o && hasRoom(run, focus) && <Delta m={focus} items={[...focus.items, o.item]} named />}
+                  </div>
+                  <button className="btn small" onClick={() => ask({ t: 'interact', who: focus.id, spot: s.id, option: i })}>Take</button>
+                </div>
               ))}
             </div>
             <div className="acts"><button className="btn ghost" onClick={() => setSheet(null)}>Not now</button></div>
@@ -333,12 +370,13 @@ export function Prep({ run, onResult }: { run: RunState; onResult: (s: RunState,
 
       {sheet?.k === 'drop' && (() => {
         const m = member(run, sheet.cmd.who)!;
+        const item = incoming(run, sheet.cmd);
         return (
           <div className="sheet itemsheet">
             <h3>{CAST[m.id].name}'s hands are full</h3>
             <div className="acts">
               {m.items.map((id, i) => (
-                <button key={i} className="btn" onClick={() => ask({ ...sheet.cmd, drop: i })}>Leave the {ITEMS[id].name.toLowerCase()} here</button>
+                <button key={i} className="btn" onClick={() => ask({ ...sheet.cmd, drop: i })}>Leave the {ITEMS[id].name.toLowerCase()} here{item && <Delta m={m} items={holding(run, m, item, i)} />}</button>
               ))}
               <button className="btn ghost" onClick={() => setSheet(null)}>Cancel</button>
             </div>
@@ -348,12 +386,13 @@ export function Prep({ run, onResult }: { run: RunState; onResult: (s: RunState,
 
       {sheet?.k === 'swap' && (() => {
         const to = member(run, sheet.cmd.to)!;
+        const given = member(run, sheet.cmd.who)!.items[sheet.cmd.slot];
         return (
           <div className="sheet itemsheet">
             <h3>{CAST[to.id].name}'s hands are full</h3>
             <div className="acts">
               {to.items.map((id, i) => (
-                <button key={i} className="btn" onClick={() => perform({ ...sheet.cmd, swap: i })}>Swap for the {ITEMS[id].name.toLowerCase()}</button>
+                <button key={i} className="btn" onClick={() => perform({ ...sheet.cmd, swap: i })}>Swap for the {ITEMS[id].name.toLowerCase()}<Delta m={to} items={to.items.map((x, j) => (j === i ? given : x))} /></button>
               ))}
               <button className="btn ghost" onClick={() => setSheet(null)}>Cancel</button>
             </div>

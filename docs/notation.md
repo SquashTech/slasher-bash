@@ -1,9 +1,9 @@
 # Reading items and characters
 
-Proposed 2026-12-16, not decided. Per user direction: items need one clean notation with
+Decided 2026-12-16, per user direction: keyword lines for items (option B on the canvas) and
+role-first cast cards (option 3). The ask was: items need one clean notation with
 distinct keywords and visible numbers, and the cast needs roles you can read at a glance
-(who hits hardest, who lasts longest, who supports). The comparison canvas holds the display
-options: https://claude.ai/artifact/4XkaXsUzyHcrnJCfdRFJaG
+(who hits hardest, who lasts longest, who supports). The comparison canvas: https://claude.ai/artifact/4XkaXsUzyHcrnJCfdRFJaG
 
 ## Rules for the notation
 - **Three stats, always the same words and colours.** Health (green), Hit (red, what one swing
@@ -19,16 +19,19 @@ options: https://claude.ai/artifact/4XkaXsUzyHcrnJCfdRFJaG
   percentage on the item, because the seconds they save depend on who holds them.
 - **Tap a keyword for its one-line definition.** The glossary on the canvas is the full list.
 
-## What the engine would change
+## What the engine changed
 - **Burn takes one number**: he takes N, then 1 less each second (Slay the Spire's poison).
-  Today it is an amount and a duration.
-- **Stun becomes Stagger N**, shown in seconds. Same behaviour.
-- **Light sleeper becomes Alert**: the first swing comes right away. Today it is 60% sooner.
+  It used to be an amount and a duration.
+- **Stun reads as Stagger N**, shown in seconds. Same behaviour.
+- **Light sleeper is now Alert**: the first swing comes right away. It used to be 60% sooner.
+- **Nadia's skill is now Second wind**, so it no longer shares a name with her archetype.
+- **Blurbs are gone.** Items and skills are only their keyword lines, and the cast's one-line
+  descriptions became an archetype and a role.
 
 ## Roles
 Each friend is a horror archetype, and the archetype is the role:
 
-| Character | Archetype | Role | Today |
+| Character | Archetype | Role | Now |
 |---|---|---|---|
 | Nadia | Final girl | Lead | Middling at everything. If she falls the film ends |
 | Rex | Jock | Heavy | Most health and the hardest hit, slowest swing, Loud |

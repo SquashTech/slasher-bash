@@ -167,6 +167,21 @@ test('the dark slows everyone unless someone carries a light', () => {
   assert.ok(start && start.t === 'battleStart' && start.dark && start.lit);
 });
 
+test('a burn deals its number, then one less each second', () => {
+  const s = newRun(FILM, 1);
+  s.cast[0].items = ['gas_can'];
+  const { events } = battleOf(s);
+  const burns = events.filter((e) => e.t === 'burn').map((e) => (e.t === 'burn' ? e.amount : 0));
+  assert.deepEqual(burns.slice(0, 3), [5, 4, 3]);
+});
+
+test('an alert character swings right away', () => {
+  const s = newRun(FILM, 1);
+  s.cast[0].skills.push('light_sleeper');
+  const start = battleOf(s).events.find((e) => e.t === 'battleStart');
+  assert.ok(start && start.t === 'battleStart' && start.party[0].next < swingOf(s.cast[0], false).interval);
+});
+
 test('a heavy swings slower and harder than a quick one', () => {
   const rex = { id: 'rex', hp: 14, maxHp: 14, items: [], skills: [], alive: true };
   const penny = { id: 'penny', hp: 7, maxHp: 7, items: [], skills: [], alive: true };

@@ -19,7 +19,7 @@ interface Fighter {
   taunt: boolean;
 }
 
-interface Foe { hp: number; damage: number; interval: number; next: number; armor: number; blind: number; burn: number; burnUntil: number }
+interface Foe { hp: number; damage: number; interval: number; next: number; armor: number; blind: number; burn: number }
 
 export function sourcesOf(m: Member): Source[] {
   const out: Source[] = [];
@@ -58,14 +58,13 @@ export function fight(state: RunState, killer: KillerDef, events: GameEvent[]): 
   const dark = spec.dark && !lit;
   const fighters: Fighter[] = party.map((m) => {
     const s = swingOf(m, dark);
-    const head = Math.min(90, carried(m, 'headStart'));
     return {
       m, damage: s.damage, interval: s.interval, armor: carried(m, 'armor'),
-      next: Math.max(TICK, Math.round((s.interval * (100 - head)) / 100 / TICK) * TICK),
+      next: carried(m, 'alert') > 0 ? TICK : s.interval,
       taunt: carried(m, 'taunt') > 0,
     };
   });
-  const foe: Foe = { hp: spec.hp, damage: spec.damage, interval: spec.interval, next: spec.interval, armor: spec.armor, blind: 0, burn: 0, burnUntil: 0 };
+  const foe: Foe = { hp: spec.hp, damage: spec.damage, interval: spec.interval, next: spec.interval, armor: spec.armor, blind: 0, burn: 0 };
   const fallen: string[] = [];
   const spent = new Set<string>();
   let t = 0;
@@ -104,8 +103,7 @@ export function fight(state: RunState, killer: KillerDef, events: GameEvent[]): 
         events.push({ t: 'stunned', at: t, next: foe.next });
         break;
       case 'burnKiller':
-        foe.burn = Math.max(foe.burn, e.amount);
-        foe.burnUntil = Math.max(foe.burnUntil, t + e.ms);
+        foe.burn += e.amount;
         break;
       case 'heal': heal(x.m, e.amount); break;
       case 'healParty': for (const y of living()) heal(y.m, e.amount); break;
@@ -129,9 +127,10 @@ export function fight(state: RunState, killer: KillerDef, events: GameEvent[]): 
   const dead = () => foe.hp <= 0;
 
   for (t = TICK; t <= spec.lasts && !outcome; t += TICK) {
-    if (foe.burnUntil >= t && t % 1000 === 0 && foe.burn > 0) {
+    if (t % 1000 === 0 && foe.burn > 0) {
       foe.hp = Math.max(0, foe.hp - foe.burn);
       events.push({ t: 'burn', at: t, amount: foe.burn, killerHp: foe.hp });
+      foe.burn -= 1;
       if (dead()) break;
     }
 

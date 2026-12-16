@@ -5,15 +5,16 @@ export type Effect =
   /** Percent faster swings; negative is slower. */
   | { kind: 'tempo'; amount: number }
   | { kind: 'armor'; amount: number }
-  /** The first swing comes this percent sooner. */
-  | { kind: 'headStart'; amount: number }
+  /** The first swing comes right away. */
+  | { kind: 'alert' }
   | { kind: 'light' }
   | { kind: 'taunt' }
   | { kind: 'heal'; amount: number }
   | { kind: 'healParty'; amount: number }
   | { kind: 'stunKiller'; ms: number }
   | { kind: 'blindKiller'; swings: number }
-  | { kind: 'burnKiller'; amount: number; ms: number }
+  /** He takes this much, then one less each second. Burns stack. */
+  | { kind: 'burnKiller'; amount: number }
   | { kind: 'searchDraws'; amount: number }
   | { kind: 'cheaper'; action: 'search' | 'travel' | 'recruit'; amount: number };
 
@@ -25,17 +26,19 @@ export interface ItemDef {
   /** Rank used when a searcher draws more than one and keeps the best. */
   value: number;
   icon: string | null;
-  blurb: string;
   hooks: Hook[];
 }
 
-export interface SkillDef { id: string; name: string; blurb: string; hooks: Hook[] }
+export interface SkillDef { id: string; name: string; hooks: Hook[] }
+
+export type Role = 'lead' | 'heavy' | 'quick' | 'support';
 
 export interface CharacterDef {
   id: string;
   name: string;
   sprite: string;
-  blurb: string;
+  archetype: string;
+  role: Role;
   hp: number;
   damage: number;
   /** Milliseconds between swings. */
