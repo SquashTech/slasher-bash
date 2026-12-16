@@ -19,10 +19,14 @@ auto-battles fought by whatever the cast carries.
 
 ## Invariants
 - Every Time-costing action gets a preview with Confirm / Cancel. Time never moves by accident.
-- Only character inventories fight. The Pack stays out of battle.
-- 4 slots plus weight under Carry, per `docs/prep-phase.md`.
+- Two items per character. Items enhance that character's attack; skills can touch anything.
+- Every Prep action is a real choice. If a tap has an obvious answer, the content is wrong.
 - Content is data. New item behaviour extends the `Effect` / `Trigger` vocabulary.
 
+The first playable still runs the older rules (weight, the Pack, turn-based battles). The docs
+win where they disagree.
+
 ## Docs
-- `docs/prep-phase.md`: decided Prep rules.
+- `docs/prep-phase.md`: decided Prep rules, items and skills.
+- `docs/battle.md`: decided battle rules.
 - `docs/prototype.md`: what the first playable does, and every placeholder value it ships.

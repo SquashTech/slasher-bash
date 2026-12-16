@@ -11,51 +11,59 @@ https://claude.ai/artifact/CAgvg3ZSqcndcZYEjiUEDq (boards 4 and 4b).
   breaks and the marks where he attacks.
 - **Every action is tapped on the map.** Each object shows its Time cost in a tag above it. There
   is no action menu.
-- **Moving costs Time.** Dragging a character and walking to an object both cost Time, so a
-  tag's cost depends on who is focused and how far away they are.
-- **Every Time-costing action gets a preview** before it is committed. That includes drags. The
-  preview shows the path, the end position, the Time before and after, and Confirm / Cancel. The
-  player never spends Time by accident.
+- **Every Time-costing action gets a preview** before it is committed. The preview shows the
+  Time before and after, and Confirm / Cancel. The player never spends Time by accident.
 - **Bottom tray:** a cast strip (Final Girl plus recruited friends, each with health). Tapping a
-  character focuses them, and the tray shows that character's inventory.
+  character focuses them, and the tray shows that character's items and skills.
 - **Searching is a gamble.** Drawers, chests and fridges hide their contents until searched.
   Some archetypes can reduce the variance.
 - **Never too many tags on the board.** Clutter is a bug.
 
-### Inventory and the Pack
+2026-12-16, per user direction (after playing the first prototype):
 
-- **Only character inventories fight.** Everything a character carries counts in the
-  auto-battle. The Pack stays out of battle.
-- **Weight, not slots or classes.** Every item has a weight cost. Every character has a Carry
-  maximum, a stat alongside health and damage, so a strong carrier and a light one differ by how
-  much they can hold, not by which items they may touch. (Replaces the Light/Heavy split.)
-- **4 slots plus weight.** A character holds at most 4 items, and their total weight must fit
-  under Carry. Slots keep the auto-battle readable; weight decides what fits.
-- **Carry grows inside a film**, like a resource, and so does the Pack's limit.
-- **Party Pack (trial, ship it to see how it feels).** One shared Pack with its own weight limit.
-  Any character can send to it or retrieve from it at any time. Sending is free,
-  retrieving costs Time. Using an item from the Pack (eating the snack bar) also costs Time.
-- **Swapping costs one retrieve.** Inventory to Pack is free and Pack to inventory costs Time.
-  That is the intended price of a swap.
-- **Handing an item to an adjacent friend** is allowed. Watch for fiddliness in play.
+- **Every action is a real choice.** The prototype's Prep was "click whatever's there". Three
+  levers fix it:
+  - **Time is tight.** The stretch before an attack buys roughly half of what's on offer.
+  - **Choices exclude each other.** A full hand, choose-one rewards (Slay the Spire's card pick),
+    and options that leave.
+  - **The next attack is telegraphed** (Into the Breach). The player sees what he brings ("he's
+    got the chainsaw") so a choice has something to answer.
+- **The location shifts through a film.** Each act is a new scene, and horror tropes change
+  what's on offer: a friend wanders off to check a noise if not recruited in time, the power
+  cuts out, he takes the machete from the shed. Hoarding Time is punished.
+- **Something about to leave gets a quiet mark** (a flickering rim), not a worded chip. The
+  line of copy comes when it actually goes.
+
+### Items and skills
+
+2026-12-16, per user direction. Replaces weight, Carry, the 4-item cap and the Party Pack
+(decided 2026-10-12).
+
+- **Every character holds two items.** No weight, no Carry stat.
+- **Items enhance the character's attack**: damage, attack speed, on-hit effects (burn, stun,
+  blind). Found on the map, swappable, lost when the carrier falls.
+- **Skills belong to a character for the whole film** and can touch anything, the Time economy
+  included: cheaper searches, cheaper recruiting, he goes for this one first, a heal at dawn.
+  Skills are the only thing that bends Time, which keeps them a different kind of reward.
+- **No Pack.** The decision lives in the full hand: a third item means drop one or walk past.
+- **Handing an item to a friend** stays, so the question is "who carries this", not "keep it for
+  later". Its cost waits on how the location is presented (below).
+- **Only the cast fights.** Everything a character carries and knows counts in the battle.
 
 ## Placeholder values (flagged, not decided)
 
 | Value | Placeholder | Why |
 |---|---|---|
-| Walk | 0:01 per tile | Simplest unit on the counter |
-| Retrieve or use from the Pack | 0:01 | Smallest cost that still makes it a decision |
-| Hand to an adjacent friend | free | Cheaper than the Pack, so it is worth standing together |
-| Item weights | 1 (knife, flashlight, snack) to 4 (axe, chainsaw) | Small integers read at a glance |
-| Starting Carry | Final Girl 5, a strong friend 8, a light friend 4 | A strong carrier fits an axe plus kit |
-| Pack limit | 6 | About three ordinary items |
-| Tag cap | the focused character's 4 nearest objects | Proposed clutter rule |
+| Hand to a friend | free | Cheap enough that the hand is about who, not when |
+| Item slots | 2 per character | Per user direction; listed so it can be tuned |
+| Skills on recruit | 1 per friend | Proposed starting point |
 
 ## Open questions
 
-- **How does Carry grow in a film?** Candidates: found gear (a backpack, a tool belt), an act
-  break, or a choice that trades another stat. Found gear fits "everything costs Time".
-- **What happens when Carry drops** (a status, a wound)? Overweight characters need a defined
-  consequence: slowed walking costs more Time, or they must drop something.
-- Showing weight: a fill bar under the inventory is a pool the player can see change, which is
-  the Titanpact mana exception to "a bare number never gets a screen".
+- **How is a location shown?** Grid, a scene with hotspots, or a node map per act. Comparison:
+  https://claude.ai/artifact/9cfHwFpS25e2BBZikduSTo. The answer decides whether moving costs
+  Time (decided 2026-10-12 for the grid) and whether handing needs friends to stand together.
+- **Where do skills come from?** Proposal: each friend arrives with one, and choices in a film
+  offer one of two.
+- **How many skills can a character hold?** Unbounded skills drift toward the stacking a cap on
+  items avoids.

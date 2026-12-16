@@ -3,6 +3,9 @@
 Built 2026-12-15, per user direction: placeholder atmosphere, a main menu, and a roguelike loop
 where Time buys items and friends to survive the killer's auto-battles.
 
+Playing it led to the 2026-12-16 decisions in `prep-phase.md` and `battle.md` (two items plus
+skills, timer battles, shifting locations, real choices). This build predates them.
+
 ## The loop
 1. **Menu**: a rainy storefront, Reel Time Video in neon. "Walk in".
 2. **Shelf**: Camp Bloodlake is the only tape you can rent. The other covers are checked out.
