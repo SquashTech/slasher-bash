@@ -64,6 +64,13 @@ https://claude.ai/artifact/CAgvg3ZSqcndcZYEjiUEDq (boards 4 and 4b).
   later".
 - **Only the cast fights.** Everything a character carries and knows counts in the battle.
 
+### Healing
+
+2026-12-16, per user direction. No free healing between acts. Health carries from one attack
+to the next, and it only comes back through something the player chose and assigned: an item
+someone carries (used in Prep for Time, or firing on its own in a fight) or a skill someone
+holds.
+
 ## Placeholder values (flagged, not decided)
 
 | Value | Placeholder | Why |

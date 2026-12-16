@@ -45,10 +45,8 @@ finale. That only shows every run ends. Balance is for playing.
 - Scene art. Backdrops are shapes drawn in the page; spots reuse the old sprites and item
   initials.
 - More than one film, meta progression.
-- Healing between attacks beyond snack bars and first aid kits.
 
 ## Open questions this raised
-- **Healing between attacks.** Health carries over. Penny often enters act 2 badly hurt.
 - **Leftover items.** An item left at a spot is gone when the act ends. Fine, or should it
   carry to the next act?
 - **A skill pick your focused character can't take.** The spot shows no price. Should it

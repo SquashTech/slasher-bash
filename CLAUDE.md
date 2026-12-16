@@ -26,4 +26,5 @@ auto-battles fought by whatever the cast carries.
 ## Docs
 - `docs/prep-phase.md`: decided Prep rules, items and skills.
 - `docs/battle.md`: decided battle rules.
+- `docs/notation.md`: proposed keyword notation and cast roles.
 - `docs/prototype.md`: what the first playable does, and every placeholder value it ships.

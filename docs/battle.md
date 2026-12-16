@@ -25,4 +25,4 @@ What happens when the counter reaches one of his marks.
 
 - **Who does he go for?** The prototype picks the lowest health, which nobody can see coming. A
   visible mark before the attack would make protecting someone a Prep decision.
-- **Healing between attacks.** Carried over from `prototype.md`.
+- **Healing between attacks.** Decided 2026-12-16: none for free. See `prep-phase.md`, Healing.
