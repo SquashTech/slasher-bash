@@ -5,7 +5,7 @@ import { KILLERS } from '../data/killers';
 import { SKILLS } from '../data/skills';
 import { fight, sourcesOf } from './battle';
 import { Rng } from './rng';
-import type { ActDef, Command, Draw, Effect, FilmDef, GameEvent, Member, Offer, PlaceDef, Preview, RunState, SpotDef } from './types';
+import type { ActDef, Command, Draw, Effect, FilmDef, GameEvent, Member, Offer, PlaceDef, Preview, RunState, SpotDef, Tag } from './types';
 
 export function film(state: RunState): FilmDef {
   return FILMS[state.film];
@@ -127,6 +127,38 @@ export function friendAt(state: RunState, s: SpotDef): string {
 
 export function offersAt(state: RunState, s: SpotDef): Offer[] {
   return state.spots[s.id].offers ?? [];
+}
+
+export interface Leads { tags: Tag[]; friend: boolean; skill: boolean }
+
+/** What a place most likely holds, from what is still there: the hint shown before travelling. */
+export function placeLeads(state: RunState, p: PlaceDef): Leads {
+  const odds = new Map<Tag, number>();
+  const add = (tags: Tag[], w: number) => { for (const g of tags) odds.set(g, (odds.get(g) ?? 0) + w / tags.length); };
+  let friend = false;
+  let skill = false;
+  for (const s of p.spots) {
+    if (!isLive(state, s)) continue;
+    const st = state.spots[s.id];
+    for (const i of st.floor) add(ITEMS[i].tags, 2);
+    if (st.done) continue;
+    if (s.kind === 'friend') friend = true;
+    if (s.kind === 'search') {
+      const total = s.loot.reduce((n, l) => n + l.weight, 0);
+      for (const l of s.loot) {
+        if (typeof l.item === 'string') add(ITEMS[l.item].tags, (2 * l.weight) / total);
+        else if (l.item) add(l.item.tags, (2 * l.weight) / total);
+      }
+    }
+    if (s.kind === 'pick') {
+      for (const o of offersAt(state, s)) {
+        if ('skill' in o) skill = true;
+        else add(ITEMS[o.item].tags, 2 / 3);
+      }
+    }
+  }
+  const tags = [...odds.entries()].sort((x, y) => y[1] - x[1]).slice(0, 2).map(([g]) => g);
+  return { tags, friend, skill };
 }
 
 export function spotLabel(state: RunState, s: SpotDef): string {

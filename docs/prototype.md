@@ -9,7 +9,8 @@ and `battle.md`: places with hotspots, two items plus skills, timer battles, shi
 3. **Tape insert**: static and a PLAY OSD, then the film starts.
 4. **Prep**, one act at a time. A card names the act and what his next attack brings. The HUD
    keeps that warning under the clock.
-   - Tabs along the top are the act's places, each with its travel cost.
+   - Tabs along the top are the act's places, each with its travel cost. The travel preview
+     says what the place most likely holds ("Likely blades and clubs, a skill to learn").
    - The scene holds the place's spots, each with its Time cost: searches, items lying
      around, friends to recruit, and picks (choose one of three items or skills).
    - Spots that will be gone before the next attack flicker, and so does the tab of a place
@@ -31,7 +32,7 @@ and `battle.md`: places with hotspots, two items plus skills, timer battles, shi
 | Value | Placeholder | Note |
 |---|---|---|
 | Runtime | 1:00 | Attacks at 0:40, 0:20 and 0:00, one per act |
-| Search / take / recruit / pick / use | 0:03 / 0:01 / 0:04 / 0:02 / 0:01 | Travel 0:02 to 0:03 per place |
+| Search / take / recruit / pick / use | 0:04 / 0:01 / 0:04 / 0:02 / 0:01 | Travel 0:02 to 0:03 per place |
 | Each act's offer | At least 1.5x the act's 20 minutes | Checked by a test |
 | Cast | 12 characters in `src/data/cast.ts`: health 6 to 16, hit 1 to 5, swing 1.0 to 3.2 s | Lead, Heavy, Tank, Quick, Support. Five of 11 friends turn up each run |
 | Items | 45 in `src/data/items.ts`, tiers 1 to 3 | Every number in the table is a placeholder |
@@ -48,8 +49,6 @@ finale. That only shows every run ends. Balance is for playing.
 ## Not in yet
 - Scene art. Backdrops are shapes drawn in the page; spots reuse the old sprites and item
   initials.
-- Art for the eight new friends (Tammy, Earl, Bruno, Skip, Dee, Wendy, Gus, Lou). They show as
-  a silhouette in their role's colour.
 - More than one film, meta progression.
 
 ## Open questions this raised

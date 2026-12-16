@@ -4,8 +4,8 @@ import { ITEMS } from '../data/items';
 import { KILLERS } from '../data/killers';
 import { SKILLS } from '../data/skills';
 import { swingOf } from '../engine/battle';
-import { act, aimAt, apply, clock, film, friendAt, hasRoom, isLive, member, offersAt, place, preview, spotLabel, travelCost } from '../engine/run';
-import type { Command, GameEvent, Member, Preview, RunState, SpotDef } from '../engine/types';
+import { act, aimAt, apply, clock, film, friendAt, hasRoom, isLive, member, offersAt, place, placeLeads, preview, spotLabel, travelCost } from '../engine/run';
+import type { Command, GameEvent, Member, Preview, RunState, SpotDef, Tag } from '../engine/types';
 import { art } from './art';
 import { sfx } from './audio';
 import { Backdrop } from './Backdrop';
@@ -49,6 +49,23 @@ function Blade() {
       <path d="M2 14 L11 5 L14 2 L13 6 L4 15 Z" fill="none" stroke="currentColor" strokeWidth="1.5" />
     </svg>
   );
+}
+
+const TAG_WORDS: Record<Tag, string> = {
+  blade: 'blades', blunt: 'clubs', light: 'lights', fire: 'fire',
+  throw: 'things to throw', gear: 'protective gear', food: 'food', meds: 'medicine',
+};
+
+/** The hint before travelling: what the place most likely holds. */
+function leadsLine(run: RunState, placeId: string): string | null {
+  const l = placeLeads(run, place(run, placeId));
+  const parts: string[] = [];
+  if (l.tags.length) parts.push(`Likely ${l.tags.map((g) => TAG_WORDS[g]).join(' and ')}`);
+  if (l.skill) parts.push('a skill to learn');
+  if (l.friend) parts.push('someone to talk into joining');
+  if (!parts.length) return 'Nothing left worth the trip.';
+  const s = parts.join(', ');
+  return `${s[0].toUpperCase()}${s.slice(1)}.`;
 }
 
 /** The item an interaction would hand over, when it is known before the tap. */
@@ -274,6 +291,7 @@ export function Prep({ run, onResult }: { run: RunState; onResult: (s: RunState,
       {pending && pv && (
         <div className="confirm">
           <div className="what">{pv.label}</div>
+          {pending.cmd.t === 'travel' && <div className="leads">{leadsLine(run, pending.cmd.to)}</div>}
           {pending.cmd.t === 'interact' && (() => {
             const cmd = pending.cmd;
             const item = incoming(run, cmd);

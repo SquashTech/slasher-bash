@@ -5,7 +5,7 @@ import { ITEMS } from '../src/data/items';
 import { KILLERS } from '../src/data/killers';
 import { SKILLS } from '../src/data/skills';
 import { swingOf } from '../src/engine/battle';
-import { act, apply, drawPool, friendAt, isLive, newRun, offersAt, place, preview, skillPool, spotDef } from '../src/engine/run';
+import { act, apply, drawPool, friendAt, isLive, newRun, offersAt, place, placeLeads, preview, skillPool, spotDef } from '../src/engine/run';
 import { Rng } from '../src/engine/rng';
 import type { Command, GameEvent, RunState } from '../src/engine/types';
 
@@ -212,6 +212,14 @@ test('he goes for the linebacker first', () => {
   const { events } = battleOf(s);
   const start = events.find((e) => e.t === 'battleStart');
   assert.ok(start && start.t === 'battleStart' && start.target === 'earl');
+});
+
+test('the hint before travelling names what a place most likely holds', () => {
+  const s = newRun(FILM, 1);
+  assert.ok(placeLeads(s, place(s, 'shed')).tags.includes('blade'));
+  const office = placeLeads(s, place(s, 'office'));
+  assert.ok(office.skill && !office.friend);
+  assert.ok(placeLeads(s, place(s, 'dock')).friend);
 });
 
 test('runs differ: friends and picks are drawn per seed', () => {

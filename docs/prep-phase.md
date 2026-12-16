@@ -74,6 +74,10 @@ https://claude.ai/artifact/CAgvg3ZSqcndcZYEjiUEDq (boards 4 and 4b).
   Searches draw by tier and tag, so a fridge still turns up food. Picks draw three fresh offers
   each run. A few story items stay fixed to their spot (the machete on the bench, the gas can).
 - **Skill picks draw from every skill that isn't a friend's own.**
+- **Travelling hints at the haul.** The travel preview names the two kinds of item a place most
+  likely holds, and whether a skill or a friend waits there, so a run can chase a plan.
+- **Slightly fewer items a run**: a search costs 0:04, up from 0:03. A pilot that grabs
+  everything nearby found about 13% less (11.1 items down to 9.6).
 
 ### Healing
 

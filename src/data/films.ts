@@ -23,7 +23,7 @@ export const FILMS: Record<string, FilmDef> = {
     killer: 'groundskeeper',
     lead: 'nadia',
     friends: ['rex', 'tammy', 'earl', 'bruno', 'penny', 'skip', 'dee', 'moss', 'wendy', 'gus', 'lou'],
-    costs: { search: 3, take: 1, recruit: 4, pick: 2, use: 1 },
+    costs: { search: 4, take: 1, recruit: 4, pick: 2, use: 1 },
     slots: 2,
     skillCap: 2,
     acts: [
