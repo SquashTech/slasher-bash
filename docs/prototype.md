@@ -33,7 +33,8 @@ and `battle.md`: places with hotspots, two items plus skills, timer battles, shi
 | Runtime | 1:00 | Attacks at 0:40, 0:20 and 0:00, one per act |
 | Search / take / recruit / pick / use | 0:03 / 0:01 / 0:04 / 0:02 / 0:01 | Travel 0:02 to 0:03 per place |
 | Each act's offer | At least 1.5x the act's 20 minutes | Checked by a test |
-| Nadia / Rex / Penny / Moss | HP 10/14/7/9, hit 2/4/1/2 every 2.0/3.0/1.2/2.2 s | Lead, Heavy, Quick, Support. Skills: Second wind, Linebacker, Nosy, Camp medic |
+| Cast | 12 characters in `src/data/cast.ts`: health 6 to 16, hit 1 to 5, swing 1.0 to 3.2 s | Lead, Heavy, Tank, Quick, Support. Five of 11 friends turn up each run |
+| Items | 45 in `src/data/items.ts`, tiers 1 to 3 | Every number in the table is a placeholder |
 | Attacks | 18 HP, 3 dmg / 2.5 s → 26, 4 / 2.4 s, dark → 36, 5 / 2.2 s, armor 1 | Lasts 25 s / 30 s / 40 s |
 | The dark | Without a light, everyone's swing takes 1.5x as long | Flashlight, lighter, road flare, Night eyes |
 | Targeting | Lowest health, unless someone has Linebacker | Shown as a crosshair in Prep and battle |
@@ -47,6 +48,8 @@ finale. That only shows every run ends. Balance is for playing.
 ## Not in yet
 - Scene art. Backdrops are shapes drawn in the page; spots reuse the old sprites and item
   initials.
+- Art for the eight new friends (Tammy, Earl, Bruno, Skip, Dee, Wendy, Gus, Lou). They show as
+  a silhouette in their role's colour.
 - More than one film, meta progression.
 
 ## Open questions this raised

@@ -20,6 +20,9 @@ const PATHS: Record<string, string> = {
   blind: 'M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6zM4 4l16 16',
   heal: 'M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z',
   time: 'M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9',
+  hurt: 'M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10zM9 9l6 6',
+  blast: 'M12 2l2 6 6-2-4 5 5 4-6 0-1 6-3-5-5 3 2-6-5-3 6-1z',
+  weaken: 'M12 4v12M7 11l5 5 5-5M5 20h14',
   lead: 'M12 3l2.6 5.6 6 .7-4.4 4.1 1.2 6L12 16.8l-5.4 2.6 1.2-6-4.4-4.1 6-.7z',
   quick: 'M5 6l6 6-6 6M13 6l6 6-6 6',
 };
@@ -44,17 +47,21 @@ const DEFS: Record<string, { name: string; def: string }> = {
   blind: { name: 'Blind', def: 'His next swings miss, that many of them.' },
   heal: { name: 'Heal', def: 'They get that much health back.' },
   healall: { name: 'Heal all', def: 'Everyone still standing gets that much health back.' },
+  patch: { name: 'Patch', def: 'The most hurt friend gets that much health back.' },
+  blast: { name: 'Blast', def: 'He takes that much right away, mask or not.' },
+  weaken: { name: 'Weaken', def: 'His slashes take that much less, for the rest of the fight.' },
   bestof: { name: 'Best of', def: 'Searches turn up that many finds, and they keep the best.' },
   cheaper: { name: 'Faster prep', def: 'That takes less Time, for the whole cast.' },
   'on:battleStart': { name: 'OPENING', def: 'When he shows up.' },
   'on:hit': { name: 'ON HIT', def: 'Every time they land a swing.' },
+  'on:hurt': { name: 'WHEN HURT', def: 'Every time he slashes them and they stay up.' },
   'on:lowHealth': { name: 'CLOSE CALL', def: 'The first time they drop to half health in a fight. An item that does this is used up.' },
   'on:use': { name: 'USE', def: 'In Prep. Costs Time, and the item is used up.' },
 };
 
-const ORDER: Trigger[] = ['carried', 'prep', 'battleStart', 'hit', 'lowHealth', 'use'];
+const ORDER: Trigger[] = ['carried', 'prep', 'battleStart', 'hit', 'hurt', 'lowHealth', 'use'];
 
-const LABEL: Partial<Record<Trigger, string>> = { battleStart: 'OPENING', hit: 'ON HIT', lowHealth: 'CLOSE CALL', use: 'USE' };
+const LABEL: Partial<Record<Trigger, string>> = { battleStart: 'OPENING', hit: 'ON HIT', hurt: 'WHEN HURT', lowHealth: 'CLOSE CALL', use: 'USE' };
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
@@ -71,12 +78,15 @@ function keyword(e: Effect): Kw {
     case 'blindKiller': return { key: 'blind', text: `Blind ${e.swings}`, family: 'control' };
     case 'heal': return { key: 'heal', text: `Heal ${e.amount}`, family: 'heal' };
     case 'healParty': return { key: 'healall', text: `Heal all ${e.amount}`, family: 'heal' };
+    case 'healAlly': return { key: 'patch', text: `Patch ${e.amount}`, family: 'heal' };
+    case 'damageKiller': return { key: 'blast', text: `Blast ${e.amount}`, family: 'burn' };
+    case 'weakenKiller': return { key: 'weaken', text: `Weaken ${e.amount}`, family: 'control' };
     case 'searchDraws': return { key: 'bestof', text: `Search: best of ${e.amount + 1}`, family: 'time' };
     case 'cheaper': return { key: 'cheaper', text: `${e.action[0].toUpperCase()}${e.action.slice(1)} −${clock(e.amount)}`, family: 'time' };
   }
 }
 
-const ICON: Record<string, string> = { healall: 'heal', bestof: 'time', cheaper: 'time' };
+const ICON: Record<string, string> = { healall: 'heal', patch: 'heal', bestof: 'time', cheaper: 'time' };
 
 /** An item's or skill's hooks as keyword lines; tap a keyword or a trigger for its meaning. */
 export function Lines({ hooks }: { hooks: Hook[] }) {
@@ -100,9 +110,10 @@ export function Lines({ hooks }: { hooks: Hook[] }) {
 
 export const ROLES: Record<Role, { name: string; line: string; glyph: string }> = {
   lead: { name: 'Lead', line: 'If the lead falls, the film is over.', glyph: 'lead' },
-  heavy: { name: 'Heavy', line: 'Slowest swing, hardest hit, takes the most.', glyph: 'hit' },
+  heavy: { name: 'Heavy', line: 'Slow swing, hardest hit.', glyph: 'hit' },
+  tank: { name: 'Tank', line: "Most health. Takes the hits so the others don't.", glyph: 'guard' },
   quick: { name: 'Quick', line: 'Fastest swing, lightest hit. ON HIT items fire most often here.', glyph: 'quick' },
-  support: { name: 'Support', line: 'Keeps the others standing.', glyph: 'heal' },
+  support: { name: 'Support', line: 'Light hits. Makes everyone else better.', glyph: 'heal' },
 };
 
 export function RoleTag({ id }: { id: string }) {

@@ -5,7 +5,7 @@ import { ITEMS } from '../src/data/items';
 import { KILLERS } from '../src/data/killers';
 import { SKILLS } from '../src/data/skills';
 import { swingOf } from '../src/engine/battle';
-import { act, apply, isLive, newRun, place, preview } from '../src/engine/run';
+import { act, apply, drawPool, friendAt, isLive, newRun, offersAt, place, preview, skillPool, spotDef } from '../src/engine/run';
 import { Rng } from '../src/engine/rng';
 import type { Command, GameEvent, RunState } from '../src/engine/types';
 
@@ -36,6 +36,9 @@ test('everything a film names exists, and spot ids are unique', () => {
   for (const c of Object.values(CAST)) assert.ok(SKILLS[c.skill], c.id);
   for (const f of Object.values(FILMS)) {
     assert.ok(CAST[f.lead]);
+    for (const id of f.friends) assert.ok(CAST[id] && id !== f.lead, id);
+    const seats = f.acts.flatMap((a) => a.places.flatMap((p) => p.spots)).filter((s) => s.kind === 'friend').length;
+    assert.ok(f.friends.length >= seats, 'enough friends for every friend spot');
     const ids = new Set<string>();
     for (const a of f.acts) {
       assert.ok(a.places.some((p) => p.id === a.start), a.name);
@@ -43,10 +46,19 @@ test('everything a film names exists, and spot ids are unique', () => {
         for (const s of p.spots) {
           assert.ok(!ids.has(s.id), s.id);
           ids.add(s.id);
-          if (s.kind === 'friend') assert.ok(CAST[s.character], s.id);
           if (s.kind === 'item') assert.ok(ITEMS[s.item], s.id);
-          if (s.kind === 'search') for (const l of s.loot) if (l.item) assert.ok(ITEMS[l.item], l.item);
-          if (s.kind === 'pick') for (const o of s.offers) assert.ok('skill' in o ? SKILLS[o.skill] : ITEMS[o.item], s.id);
+          if (s.kind === 'search') {
+            for (const l of s.loot) {
+              if (typeof l.item === 'string') assert.ok(ITEMS[l.item], l.item);
+              else if (l.item) assert.ok(drawPool(l.item).length > 0, `${s.id} draws from an empty pool`);
+            }
+          }
+          if (s.kind === 'pick') {
+            const o = s.offers;
+            if ('fixed' in o) for (const x of o.fixed) assert.ok('skill' in x ? SKILLS[x.skill] : ITEMS[x.item], s.id);
+            else if ('items' in o) assert.ok(drawPool(o.items).length >= o.count, `${s.id} has fewer than ${o.count} to offer`);
+            else assert.ok(skillPool().length >= o.skills, s.id);
+          }
         }
       }
     }
@@ -98,8 +110,10 @@ test('picking one offer closes the rest', () => {
   let s = newRun(FILM, 1);
   s = apply(s, { t: 'travel', to: 'office' }).state;
   assert.equal(preview(s, { t: 'interact', who: 'nadia', spot: 'handbook' }).ok, false);
+  const third = offersAt(s, spotDef(s, 'handbook')!)[2];
   s = apply(s, { t: 'interact', who: 'nadia', spot: 'handbook', option: 2 }).state;
-  assert.deepEqual(s.cast[0].skills, ['final_girl', 'scrapper']);
+  assert.ok('skill' in third);
+  assert.deepEqual(s.cast[0].skills, ['final_girl', third.skill]);
   assert.equal(isLive(s, place(s).spots.find((x) => x.id === 'handbook')!), false);
 });
 
@@ -115,11 +129,12 @@ test('a friend who leaves is named in the preview and is gone after', () => {
   s = apply(s, { t: 'travel', to: 'office' }).state;
   s = apply(s, { t: 'interact', who: 'nadia', spot: 'handbook', option: 0 }).state;
   s = apply(s, { t: 'travel', to: 'dock' }).state;
+  const who = CAST[friendAt(s, spotDef(s, 'cabin_friend')!)].name;
   const pv = preview(s, { t: 'travel', to: 'shed' });
-  assert.ok(pv.ok && pv.loses.includes('Penny'), JSON.stringify(pv));
+  assert.ok(pv.ok && pv.loses.includes(who), JSON.stringify(pv));
   const r = apply(s, { t: 'travel', to: 'shed' });
-  assert.ok(r.events.some((e) => e.t === 'left' && e.spot === 'penny'));
-  assert.equal(r.state.spots.penny.gone, true);
+  assert.ok(r.events.some((e) => e.t === 'left' && e.spot === 'cabin_friend' && e.text.startsWith(who)));
+  assert.equal(r.state.spots.cabin_friend.gone, true);
 });
 
 test('an attack ends the act and the next act starts somewhere new', () => {
@@ -191,11 +206,45 @@ test('a heavy swings slower and harder than a quick one', () => {
 
 test('he goes for the linebacker first', () => {
   let s = newRun(FILM, 1);
+  s.spots.dock_friend.character = 'earl';
   s = apply(s, { t: 'travel', to: 'dock' }).state;
-  s = apply(s, { t: 'interact', who: 'nadia', spot: 'rex' }).state;
+  s = apply(s, { t: 'interact', who: 'nadia', spot: 'dock_friend' }).state;
   const { events } = battleOf(s);
   const start = events.find((e) => e.t === 'battleStart');
-  assert.ok(start && start.t === 'battleStart' && start.target === 'rex');
+  assert.ok(start && start.t === 'battleStart' && start.target === 'earl');
+});
+
+test('runs differ: friends and picks are drawn per seed', () => {
+  const seen = new Set<string>();
+  const offers = new Set<string>();
+  for (let seed = 1; seed <= 20; seed++) {
+    const s = newRun(FILM, seed);
+    const friends = Object.values(s.spots).map((x) => x.character).filter(Boolean) as string[];
+    assert.equal(new Set(friends).size, friends.length, 'no friend turns up twice');
+    friends.forEach((f) => seen.add(f));
+    offers.add(JSON.stringify(s.spots.lost_found.offers));
+  }
+  assert.ok(seen.size >= 9, `only ${seen.size} friends ever turn up`);
+  assert.ok(offers.size >= 5, 'picks vary');
+});
+
+test('a biker hits back, a stoner calms him, a lifeguard patches the most hurt', () => {
+  const s = newRun(FILM, 1);
+  s.cast.push({ id: 'bruno', hp: 15, maxHp: 15, items: [], skills: ['hits_back', 'trash_talk'], alive: true });
+  let { events } = battleOf(s);
+  assert.ok(events.some((e) => e.t === 'blast' && e.who === 'bruno'));
+  const calm = newRun(FILM, 1);
+  calm.cast[0].hp = 30;
+  calm.cast[0].maxHp = 30;
+  calm.cast[0].skills.push('stare_down');
+  events = battleOf(calm).events;
+  const slash = events.find((e) => e.t === 'slash');
+  assert.ok(slash && slash.t === 'slash' && slash.amount === KILLERS.groundskeeper.attacks[0].damage - 1);
+  const hurt = newRun(FILM, 1);
+  hurt.cast[0].hp = 5;
+  hurt.cast.push({ id: 'wendy', hp: 9, maxHp: 9, items: [], skills: ['lifeguard'], alive: true });
+  events = battleOf(hurt).events;
+  assert.ok(events.some((e) => e.t === 'healed' && e.who === 'nadia' && e.at === 0));
 });
 
 test('if Nadia falls the film is lost', () => {
@@ -211,7 +260,7 @@ function commands(s: RunState): Command[] {
   for (const m of s.cast.filter((c) => c.alive)) {
     for (const sp of place(s).spots) {
       if (!isLive(s, sp)) continue;
-      const options = sp.kind === 'pick' ? sp.offers.map((_, i) => i) : [undefined];
+      const options = sp.kind === 'pick' ? offersAt(s, sp).map((_, i) => i) : [undefined];
       for (const option of options) {
         cmds.push({ t: 'interact', who: m.id, spot: sp.id, option });
         for (let d = 0; d < m.items.length; d++) cmds.push({ t: 'interact', who: m.id, spot: sp.id, option, drop: d });

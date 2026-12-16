@@ -64,6 +64,17 @@ https://claude.ai/artifact/CAgvg3ZSqcndcZYEjiUEDq (boards 4 and 4b).
   later".
 - **Only the cast fights.** Everything a character carries and knows counts in the battle.
 
+### Run variety
+
+2026-12-16, per user direction. Each run draws its own content so no two tapes play alike:
+
+- **Friends come from a pool.** The film lists 11 possible friends; each run seats a different
+  five at its friend spots. Only the lead is fixed.
+- **Items have a tier (1 to 3) and tags** (blade, blunt, light, fire, throw, gear, food, meds).
+  Searches draw by tier and tag, so a fridge still turns up food. Picks draw three fresh offers
+  each run. A few story items stay fixed to their spot (the machete on the bench, the gas can).
+- **Skill picks draw from every skill that isn't a friend's own.**
+
 ### Healing
 
 2026-12-16, per user direction. No free healing between acts. Health carries from one attack

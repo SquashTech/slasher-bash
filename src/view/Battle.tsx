@@ -7,6 +7,7 @@ import { film } from '../engine/run';
 import type { Effect, GameEvent, RunState } from '../engine/types';
 import { art } from './art';
 import { sfx } from './audio';
+import { Face } from './Face';
 import { ItemIcon } from './ItemIcon';
 
 type End = Extract<GameEvent, { t: 'battleEnd' }>;
@@ -50,6 +51,8 @@ function effectText(e: Effect, who: string): string {
     case 'burnKiller': return "He's on fire.";
     case 'heal': return `${n} gets back up.`;
     case 'healParty': return `${n} patches everyone up.`;
+    case 'healAlly': return `${n} patches someone up.`;
+    case 'weakenKiller': return 'He hesitates.';
     default: return '';
   }
 }
@@ -74,11 +77,14 @@ function step(v: View, e: Timed, loud: boolean): View {
   switch (e.t) {
     case 'trigger':
       if (!loud) return v;
-      (e.effect.kind === 'heal' || e.effect.kind === 'healParty' ? sfx.heal : e.effect.kind === 'burnKiller' ? sfx.burn : sfx.find)();
+      (e.effect.kind === 'heal' || e.effect.kind === 'healParty' || e.effect.kind === 'healAlly' ? sfx.heal : e.effect.kind === 'burnKiller' ? sfx.burn : sfx.find)();
       return effectText(e.effect, e.who) ? { ...v, log: { source: e.source, text: effectText(e.effect, e.who) } } : v;
     case 'burn':
       if (loud) sfx.burn();
       return { ...v, khp: e.killerHp, pulse: pulse('killer', 'hurt'), floats: float('killer', `-${e.amount}`, 'burn') };
+    case 'blast':
+      if (loud) sfx.strike();
+      return { ...v, khp: e.killerHp, pulse: pulse('killer', 'hurt'), floats: float('killer', `-${e.amount}`, 'dmg') };
     case 'strike':
       if (loud) sfx.strike();
       return {
@@ -233,7 +239,7 @@ export function Battle({ run, events, onDone }: { run: RunState; events: GameEve
                     </svg>
                   )}
                 </div>
-                <img className="px" src={art(CAST[p.id].sprite)} alt={CAST[p.id].name} />
+                <Face id={p.id} />
                 <div className="bar party"><i style={{ width: `${((view.hp[p.id] ?? 0) / p.maxHp) * 100}%` }} /></div>
                 <div className="pclock"><i style={{ width: `${down || end ? 0 : fill(view, p.id, t) * 100}%` }} /></div>
                 <div className="fname">{CAST[p.id].name.toUpperCase()}</div>

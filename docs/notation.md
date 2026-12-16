@@ -29,25 +29,28 @@ distinct keywords and visible numbers, and the cast needs roles you can read at 
   descriptions became an archetype and a role.
 
 ## Roles
-Each friend is a horror archetype, and the archetype is the role:
+Each friend is a horror archetype with one of five roles. 2026-12-16, per user direction: Rex's
+old mix of most health and hardest hit is split into Heavy and Tank.
 
-| Character | Archetype | Role | Now |
-|---|---|---|---|
-| Nadia | Final girl | Lead | Middling at everything. If she falls the film ends |
-| Rex | Jock | Heavy | Most health and the hardest hit, slowest swing, Loud |
-| Penny | Snoop | Quick | Fastest swing, least health, better searches |
-| Moss | Counselor | Support | Heals everyone 2 when he shows up |
+| Role | Shape | Friends |
+|---|---|---|
+| Lead | Middling. If the lead falls the film ends | Nadia (Final girl) |
+| Heavy | Slow swing, hardest hit, middling health | Rex (Jock), Tammy (Farm girl) |
+| Tank | Most health, light hits, draws or punishes his slashes | Earl (Handyman, Loud), Bruno (Biker, hits back) |
+| Quick | Fastest swing, least health. ON HIT items fire most here | Penny (Snoop), Skip (Prankster), Dee (Roller girl) |
+| Support | Light hits, helps the others | Moss (Counselor), Wendy (Lifeguard), Gus (Nerd), Lou (Stoner) |
+
+New keywords for the bigger pool: **Blast N** (he takes N at once, through his mask),
+**Weaken N** (his slashes take N less for the fight), **Patch N** (the most hurt friend heals N)
+and the **WHEN HURT** trigger (each time he slashes them and they stay up).
 
 ## Open questions
-- **Rex wins both "most health" and "hardest hit".** Fine for a big jock, but then nobody else
-  is the damage dealer. Either the spread widens (a Heavy who hits hard but is fragile, and a
-  separate Tank), or damage comes from items and the cast differ in body and skill.
 - **Fast hands already favour ON HIT items.** Penny swings 2.5 times for every Rex swing, so
   a lighter on Penny burns 2.5 times as often. Showing "fires every 1.2s" on the holder would
   make that the reason to hand it to her. This is how roles can come from timer maths instead
   of tags.
-- **With no free healing, Support is the only steady healing.** Moss heals 2 a fight. Should
-  Support get a heal that targets the most hurt friend, so he is worth protecting?
+- **Support is the only steady healing.** Wendy patches the most hurt friend for 4 each fight
+  and Moss heals everyone 2. Gus and Lou support in other ways (cheaper Prep, Weaken).
 - **The "items enhance the attack" invariant is already loose.** Armor, light and heal items
   act on the holder's defence or the whole cast. Proposal: "Items act on whoever holds them.
   Light is the one item that helps everyone."

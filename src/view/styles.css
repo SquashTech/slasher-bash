@@ -294,9 +294,15 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .confirm .delta { margin-top: 2px; font-size: 14px; }
 
 /* Roles */
-.r-lead { color: var(--amber); } .r-heavy { color: var(--f-hit); } .r-quick { color: var(--ink); } .r-support { color: var(--vcr); }
+.r-lead { color: var(--amber); } .r-heavy { color: var(--f-hit); } .r-tank { color: var(--f-guard); } .r-quick { color: var(--ink); } .r-support { color: var(--vcr); }
 .role { display: flex; align-items: center; gap: 3px; font-family: var(--display); font-size: 9px; letter-spacing: 0.5px; line-height: 1; padding-left: 1px; }
 .roleline { display: flex; gap: 12px; align-items: center; margin-top: 14px; }
 .roleline b { display: block; font-family: var(--display); font-weight: 400; font-size: 17px; }
 .roleline span { color: var(--ink); font-size: 14px; }
 .stats { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; font-weight: 700; font-size: 15px; }
+
+.stand { display: block; opacity: 0.8; }
+.mug .stand { width: 30px; height: 30px; }
+.spot .face .stand { width: 52px; height: 52px; }
+.fighter .stand { width: 96px; height: 96px; }
+.itemsheet .head .stand.portrait { width: 72px; height: 72px; }

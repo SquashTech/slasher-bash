@@ -4,13 +4,14 @@ import { ITEMS } from '../data/items';
 import { KILLERS } from '../data/killers';
 import { SKILLS } from '../data/skills';
 import { swingOf } from '../engine/battle';
-import { act, aimAt, apply, clock, film, hasRoom, isLive, member, place, preview, spotLabel, travelCost } from '../engine/run';
+import { act, aimAt, apply, clock, film, friendAt, hasRoom, isLive, member, offersAt, place, preview, spotLabel, travelCost } from '../engine/run';
 import type { Command, GameEvent, Member, Preview, RunState, SpotDef } from '../engine/types';
 import { art } from './art';
 import { sfx } from './audio';
 import { Backdrop } from './Backdrop';
 import { MuteButton } from './Front';
 import { ItemIcon } from './ItemIcon';
+import { Face } from './Face';
 import { Delta, Glyph, Lines, ROLES, RoleTag, secs } from './Notation';
 
 type Ready = Extract<Preview, { ok: true }>;
@@ -56,7 +57,7 @@ function incoming(run: RunState, cmd: Interact): string | null {
     if (s.id !== cmd.spot) continue;
     const floor = run.spots[s.id].floor;
     if (floor.length) return floor[0];
-    if (s.kind === 'pick' && cmd.option !== undefined) { const o = s.offers[cmd.option]; return 'item' in o ? o.item : null; }
+    if (s.kind === 'pick' && cmd.option !== undefined) { const o = offersAt(run, s)[cmd.option]; return o && 'item' in o ? o.item : null; }
   }
   return null;
 }
@@ -71,7 +72,7 @@ function spotCost(run: RunState, who: string, s: SpotDef): { cost: number; warn:
   const m = member(run, who);
   if (!m) return null;
   const drop = hasRoom(run, m) ? undefined : 0;
-  const options = s.kind === 'pick' && !run.spots[s.id].floor.length ? s.offers.map((_, i) => i) : [undefined];
+  const options = s.kind === 'pick' && !run.spots[s.id].floor.length ? offersAt(run, s).map((_, i) => i) : [undefined];
   for (const option of options) {
     const pv = preview(run, { t: 'interact', who, spot: s.id, option, drop });
     if (pv.ok) return { cost: pv.cost, warn: pv.attackAfter };
@@ -182,7 +183,7 @@ export function Prep({ run, onResult }: { run: RunState; onResult: (s: RunState,
   const spotFace = (s: SpotDef) => {
     const st = run.spots[s.id];
     if (st.floor.length && (s.kind !== 'item' || !s.sprite)) return <ItemIcon id={st.floor[0]} />;
-    if (s.kind === 'friend') return <img className="px" src={art(CAST[s.character].sprite)} alt="" />;
+    if (s.kind === 'friend') return <Face id={friendAt(run, s)} />;
     if (s.sprite) return <img className="px" src={art(s.sprite)} alt="" />;
     if (s.kind === 'item') return <ItemIcon id={s.item} />;
     return <span className="glyph" aria-hidden="true">?</span>;
@@ -233,7 +234,7 @@ export function Prep({ run, onResult }: { run: RunState; onResult: (s: RunState,
             >
               {c && !pending && <span className={`tag${c.warn ? ' warn' : ''}`}>{clock(c.cost)}</span>}
               <span className="face">{spotFace(s)}</span>
-              <span className="label">{run.spots[s.id].floor.length && s.kind !== 'item' ? ITEMS[run.spots[s.id].floor[0]].name : spotLabel(s)}</span>
+              <span className="label">{run.spots[s.id].floor.length && s.kind !== 'item' ? ITEMS[run.spots[s.id].floor[0]].name : spotLabel(run, s)}</span>
             </button>
           );
         })}
@@ -248,7 +249,7 @@ export function Prep({ run, onResult }: { run: RunState; onResult: (s: RunState,
           return (
             <div key={m.id} className={`card${on ? ' on' : ''}`} onClick={() => { if (!busy && !on) { sfx.click(); setFocus(m.id); } }}>
               <button className="cardhead" disabled={busy} onClick={(e) => { e.stopPropagation(); sfx.click(); if (on) setSheet({ k: 'who', who: m.id }); else setFocus(m.id); }}>
-                <span className="mug"><img className="px" src={art(CAST[m.id].sprite)} alt="" /></span>
+                <span className="mug"><Face id={m.id} /></span>
                 <span className="cname">{CAST[m.id].name.toUpperCase()}</span>
                 {m.id === target && <Crosshair />}
               </button>
@@ -326,7 +327,7 @@ export function Prep({ run, onResult }: { run: RunState; onResult: (s: RunState,
         return (
           <div className="sheet itemsheet">
             <div className="head">
-              <img className="px portrait" src={art(c.sprite)} alt="" />
+              <Face id={c.id} className="portrait" />
               <div><h3>{c.name}</h3><div className="sub">{c.archetype}</div></div>
             </div>
             <div className={`roleline r-${c.role}`}><Glyph k={r.glyph} size={30} /><div><b>{r.name}</b><span>{r.line}</span></div></div>
@@ -351,7 +352,7 @@ export function Prep({ run, onResult }: { run: RunState; onResult: (s: RunState,
           <div className="sheet itemsheet">
             <h3>{s.name}</h3>
             <div className="offers">
-              {s.offers.map((o, i) => (
+              {offersAt(run, s).map((o, i) => (
                 <div key={i} className="offer">
                   {'item' in o ? <ItemIcon id={o.item} /> : <span className="skillface"><SkillPip /></span>}
                   <div className="body">
@@ -359,7 +360,7 @@ export function Prep({ run, onResult }: { run: RunState; onResult: (s: RunState,
                     <Lines hooks={'item' in o ? ITEMS[o.item].hooks : SKILLS[o.skill].hooks} />
                     {'item' in o && hasRoom(run, focus) && <Delta m={focus} items={[...focus.items, o.item]} named />}
                   </div>
-                  <button className="btn small" onClick={() => ask({ t: 'interact', who: focus.id, spot: s.id, option: i })}>Take</button>
+                  <button className="btn small" onClick={() => ask({ t: 'interact', who: focus.id, spot: s.id, option: i })}>{'item' in o ? 'Take' : 'Learn'}</button>
                 </div>
               ))}
             </div>

@@ -3,9 +3,9 @@ import { FILMS } from '../data/films';
 import { ITEMS } from '../data/items';
 import { KILLERS } from '../data/killers';
 import { SKILLS } from '../data/skills';
-import { fight } from './battle';
+import { fight, sourcesOf } from './battle';
 import { Rng } from './rng';
-import type { ActDef, Command, Effect, FilmDef, GameEvent, Member, PlaceDef, Preview, RunState, SpotDef } from './types';
+import type { ActDef, Command, Draw, Effect, FilmDef, GameEvent, Member, Offer, PlaceDef, Preview, RunState, SpotDef } from './types';
 
 export function film(state: RunState): FilmDef {
   return FILMS[state.film];
@@ -29,17 +29,45 @@ export function newMember(characterId: string): Member {
   return { id: c.id, hp: c.hp, maxHp: c.hp, items: [], skills: [c.skill], alive: true };
 }
 
+export function drawPool(d: Draw): string[] {
+  return Object.values(ITEMS).filter((i) => i.tier === d.tier && i.tags.some((g) => d.tags.includes(g))).map((i) => i.id);
+}
+
+/** Skills a pick can offer: everything that isn't someone's own. */
+export function skillPool(): string[] {
+  const own = new Set(Object.values(CAST).map((c) => c.skill));
+  return Object.keys(SKILLS).filter((s) => !own.has(s));
+}
+
+function choose<T>(rng: Rng, from: T[], n: number): T[] {
+  const left = [...from];
+  const out: T[] = [];
+  while (out.length < n && left.length) out.push(left.splice(Math.floor(rng.next() * left.length), 1)[0]);
+  return out;
+}
+
 export function newRun(filmId: string, seed: number): RunState {
   const f = FILMS[filmId];
+  const rng = new Rng(seed | 0);
+  const friends = choose(rng, f.friends, f.friends.length);
   const spots: RunState['spots'] = {};
   for (const a of f.acts) {
     for (const p of a.places) {
-      for (const s of p.spots) spots[s.id] = { done: s.kind === 'item', gone: false, floor: s.kind === 'item' ? [s.item] : [] };
+      for (const s of p.spots) {
+        spots[s.id] = { done: s.kind === 'item', gone: false, floor: s.kind === 'item' ? [s.item] : [] };
+        if (s.kind === 'friend') spots[s.id].character = friends.shift();
+        if (s.kind === 'pick') {
+          const o = s.offers;
+          spots[s.id].offers = 'fixed' in o ? o.fixed
+            : 'items' in o ? choose(rng, drawPool(o.items), o.count).map((item): Offer => ({ item }))
+            : choose(rng, skillPool(), o.skills).map((skill): Offer => ({ skill }));
+        }
+      }
     }
   }
   return {
     film: filmId,
-    rng: seed | 0,
+    rng: rng.state,
     time: f.runtime,
     act: 0,
     place: f.acts[0].start,
@@ -93,8 +121,20 @@ export function clock(minutes: number): string {
   return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 }
 
-export function spotLabel(s: SpotDef): string {
-  return s.kind === 'friend' ? CAST[s.character].name : s.name;
+export function friendAt(state: RunState, s: SpotDef): string {
+  return state.spots[s.id].character ?? '';
+}
+
+export function offersAt(state: RunState, s: SpotDef): Offer[] {
+  return state.spots[s.id].offers ?? [];
+}
+
+export function spotLabel(state: RunState, s: SpotDef): string {
+  return s.kind === 'friend' ? CAST[friendAt(state, s)].name : s.name;
+}
+
+function leavesText(state: RunState, s: SpotDef): string {
+  return s.leaves!.text.replace('{name}', s.kind === 'friend' ? CAST[friendAt(state, s)].name : s.name);
 }
 
 const lower = (s: string) => s.toLowerCase();
@@ -140,9 +180,9 @@ function plan(state: RunState, cmd: Command): Plan | string {
         case 'search':
           return { label: `Search the ${lower(s.name)}`, cost: cut(state, 'search', c.search) };
         case 'friend':
-          return { label: `Talk ${CAST[s.character].name} into sticking together`, cost: cut(state, 'recruit', c.recruit) };
+          return { label: `Talk ${CAST[friendAt(state, s)].name} into sticking together`, cost: cut(state, 'recruit', c.recruit) };
         case 'pick': {
-          const o = cmd.option === undefined ? undefined : s.offers[cmd.option];
+          const o = cmd.option === undefined ? undefined : offersAt(state, s)[cmd.option];
           if (!o) return 'PICK';
           if ('skill' in o) {
             if (m.skills.includes(o.skill)) return `${name} already knows that.`;
@@ -168,8 +208,10 @@ function plan(state: RunState, cmd: Command): Plan | string {
     case 'use': {
       const item = m.items[cmd.slot];
       if (!item) return 'Nothing there.';
-      if (!ITEMS[item].hooks.some((h) => h.on === 'use')) return "That can't be used.";
-      if (m.hp >= m.maxHp) return `${name} isn't hurt.`;
+      const uses = ITEMS[item].hooks.filter((h) => h.on === 'use');
+      if (!uses.length) return "That can't be used.";
+      const all = uses.some((h) => h.effect.kind === 'healParty');
+      if (all ? state.cast.every((x) => !x.alive || x.hp >= x.maxHp) : m.hp >= m.maxHp) return all ? "Nobody's hurt." : `${name} isn't hurt.`;
       return { label: `${name} uses the ${lower(ITEMS[item].name)}`, cost: c.use };
     }
   }
@@ -203,14 +245,14 @@ export function preview(state: RunState, cmd: Command): Preview {
     timeBefore: state.time,
     timeAfter: after,
     attackAfter: mark !== undefined && after <= mark,
-    loses: leaving(state, after, except).map(spotLabel),
+    loses: leaving(state, after, except).map((s) => spotLabel(state, s)),
   };
 }
 
 /** Who he'll go for first, given the cast as it stands. */
 export function aimAt(state: RunState): string {
   const alive = state.cast.filter((m) => m.alive);
-  const taunts = alive.filter((m) => m.skills.some((s) => SKILLS[s].hooks.some((h) => h.effect.kind === 'taunt')));
+  const taunts = alive.filter((m) => sourcesOf(m).some((x) => x.hook.on === 'carried' && x.hook.effect.kind === 'taunt'));
   const pool = taunts.length ? taunts : alive;
   let t = pool[0];
   for (const m of pool) if (m.hp <= t.hp) t = m;
@@ -267,18 +309,20 @@ export function apply(input: RunState, cmd: Command): { state: RunState; events:
         st.done = true;
         let best: string | null = null;
         for (let i = 0; i < searchDraws(state); i++) {
-          const drawn = rng.weighted(s.loot).item;
-          if (drawn && (!best || ITEMS[drawn].value > ITEMS[best].value)) best = drawn;
+          const entry = rng.weighted(s.loot).item;
+          const drawn = entry === null || typeof entry === 'string' ? entry : choose(rng, drawPool(entry), 1)[0] ?? null;
+          if (drawn && (!best || ITEMS[drawn].tier > ITEMS[best].tier)) best = drawn;
         }
         const to = best ? stow(state, m, best, s.id) : null;
         events.push({ t: 'searched', who: m.id, spot: s.id, item: best, to });
       } else if (s.kind === 'friend') {
         st.done = true;
-        state.cast.push(newMember(s.character));
-        events.push({ t: 'recruited', friend: s.character });
+        const friend = friendAt(state, s);
+        state.cast.push(newMember(friend));
+        events.push({ t: 'recruited', friend });
       } else if (s.kind === 'pick') {
         st.done = true;
-        const o = s.offers[cmd.option!];
+        const o = offersAt(state, s)[cmd.option!];
         if ('skill' in o) {
           m.skills.push(o.skill);
           events.push({ t: 'learned', who: m.id, skill: o.skill });
@@ -307,7 +351,10 @@ export function apply(input: RunState, cmd: Command): { state: RunState; events:
       const item = m.items[cmd.slot];
       const before = m.hp;
       for (const h of ITEMS[item].hooks) {
-        if (h.on === 'use' && h.effect.kind === 'heal') m.hp = Math.min(m.maxHp, m.hp + h.effect.amount);
+        if (h.on !== 'use') continue;
+        const e = h.effect;
+        if (e.kind === 'heal') m.hp = Math.min(m.maxHp, m.hp + e.amount);
+        if (e.kind === 'healParty') for (const x of state.cast) if (x.alive) x.hp = Math.min(x.maxHp, x.hp + e.amount);
       }
       if (ITEMS[item].hooks.some((h) => h.on === 'use' && h.consume)) m.items.splice(cmd.slot, 1);
       events.push({ t: 'used', who: m.id, item, healed: m.hp - before });
@@ -320,7 +367,7 @@ export function apply(input: RunState, cmd: Command): { state: RunState; events:
   if (pv.cost > 0) {
     for (const s of leaving(state, pv.timeAfter)) {
       state.spots[s.id].gone = true;
-      events.push({ t: 'left', spot: s.id, text: s.leaves!.text });
+      events.push({ t: 'left', spot: s.id, text: leavesText(state, s) });
     }
     state.time = pv.timeAfter;
     events.push({ t: 'spent', before: pv.timeBefore, after: pv.timeAfter });

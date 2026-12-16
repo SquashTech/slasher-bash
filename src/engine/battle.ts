@@ -19,7 +19,7 @@ interface Fighter {
   taunt: boolean;
 }
 
-interface Foe { hp: number; damage: number; interval: number; next: number; armor: number; blind: number; burn: number }
+interface Foe { hp: number; damage: number; interval: number; next: number; armor: number; blind: number; burn: number; weak: number }
 
 export function sourcesOf(m: Member): Source[] {
   const out: Source[] = [];
@@ -64,7 +64,7 @@ export function fight(state: RunState, killer: KillerDef, events: GameEvent[]): 
       taunt: carried(m, 'taunt') > 0,
     };
   });
-  const foe: Foe = { hp: spec.hp, damage: spec.damage, interval: spec.interval, next: spec.interval, armor: spec.armor, blind: 0, burn: 0 };
+  const foe: Foe = { hp: spec.hp, damage: spec.damage, interval: spec.interval, next: spec.interval, armor: spec.armor, blind: 0, burn: 0, weak: 0 };
   const fallen: string[] = [];
   const spent = new Set<string>();
   let t = 0;
@@ -107,6 +107,17 @@ export function fight(state: RunState, killer: KillerDef, events: GameEvent[]): 
         break;
       case 'heal': heal(x.m, e.amount); break;
       case 'healParty': for (const y of living()) heal(y.m, e.amount); break;
+      case 'healAlly': {
+        const hurt = living().filter((y) => y.m.hp < y.m.maxHp).sort((a, b) => a.m.hp / a.m.maxHp - b.m.hp / b.m.maxHp);
+        const to = hurt.find((y) => y !== x) ?? hurt[0];
+        if (to) heal(to.m, e.amount);
+        break;
+      }
+      case 'damageKiller':
+        foe.hp = Math.max(0, foe.hp - e.amount);
+        events.push({ t: 'blast', at: t, who: x.m.id, amount: e.amount, killerHp: foe.hp });
+        break;
+      case 'weakenKiller': foe.weak += e.amount; break;
       default: break;
     }
   };
@@ -126,7 +137,7 @@ export function fight(state: RunState, killer: KillerDef, events: GameEvent[]): 
   let outcome: 'fled' | 'killed' | 'dawn' | 'lost' | null = null;
   const dead = () => foe.hp <= 0;
 
-  for (t = TICK; t <= spec.lasts && !outcome; t += TICK) {
+  for (t = TICK; t <= spec.lasts && !outcome && !dead(); t += TICK) {
     if (t % 1000 === 0 && foe.burn > 0) {
       foe.hp = Math.max(0, foe.hp - foe.burn);
       events.push({ t: 'burn', at: t, amount: foe.burn, killerHp: foe.hp });
@@ -154,7 +165,7 @@ export function fight(state: RunState, killer: KillerDef, events: GameEvent[]): 
       events.push({ t: 'miss', at: t, target: victim.m.id, next: foe.next });
       continue;
     }
-    const amount = Math.max(0, foe.damage - victim.armor);
+    const amount = Math.max(0, foe.damage - foe.weak - victim.armor);
     victim.m.hp = Math.max(0, victim.m.hp - amount);
     events.push({ t: 'slash', at: t, target: victim.m.id, amount, hp: victim.m.hp, next: foe.next });
 
@@ -167,6 +178,9 @@ export function fight(state: RunState, killer: KillerDef, events: GameEvent[]): 
       else reaim();
       continue;
     }
+
+    for (const s of sourcesOf(victim.m)) if (s.hook.on === 'hurt') run(victim, s);
+    if (dead()) break;
 
     if (victim.m.hp * 2 <= victim.m.maxHp) {
       const s = sourcesOf(victim.m).find((y) => y.hook.on === 'lowHealth' && !spent.has(`${victim.m.id}:${y.source}`));

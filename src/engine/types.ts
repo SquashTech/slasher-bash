@@ -1,4 +1,5 @@
-export type Trigger = 'carried' | 'battleStart' | 'hit' | 'lowHealth' | 'use' | 'prep';
+/** `hurt` fires each time he slashes them and they are still standing. */
+export type Trigger = 'carried' | 'battleStart' | 'hit' | 'hurt' | 'lowHealth' | 'use' | 'prep';
 
 export type Effect =
   | { kind: 'addDamage'; amount: number }
@@ -11,6 +12,12 @@ export type Effect =
   | { kind: 'taunt' }
   | { kind: 'heal'; amount: number }
   | { kind: 'healParty'; amount: number }
+  /** Heals the most hurt friend, or themselves when no one else is hurt. */
+  | { kind: 'healAlly'; amount: number }
+  /** Straight off his health, through any armor. */
+  | { kind: 'damageKiller'; amount: number }
+  /** His slashes take this much less for the rest of the fight. */
+  | { kind: 'weakenKiller'; amount: number }
   | { kind: 'stunKiller'; ms: number }
   | { kind: 'blindKiller'; swings: number }
   /** He takes this much, then one less each second. Burns stack. */
@@ -20,23 +27,26 @@ export type Effect =
 
 export interface Hook { on: Trigger; effect: Effect; consume?: boolean }
 
+export type Tag = 'blade' | 'blunt' | 'light' | 'fire' | 'throw' | 'gear' | 'food' | 'meds';
+
 export interface ItemDef {
   id: string;
   name: string;
-  /** Rank used when a searcher draws more than one and keeps the best. */
-  value: number;
+  /** 1 common to 3 rare. Also how a searcher with more than one find picks the best. */
+  tier: number;
+  tags: Tag[];
   icon: string | null;
   hooks: Hook[];
 }
 
 export interface SkillDef { id: string; name: string; hooks: Hook[] }
 
-export type Role = 'lead' | 'heavy' | 'quick' | 'support';
+export type Role = 'lead' | 'heavy' | 'tank' | 'quick' | 'support';
 
 export interface CharacterDef {
   id: string;
   name: string;
-  sprite: string;
+  sprite: string | null;
   archetype: string;
   role: Role;
   hp: number;
@@ -61,9 +71,15 @@ export interface KillerAttack {
 
 export interface KillerDef { id: string; name: string; sprite: string; attacks: KillerAttack[] }
 
-export interface LootEntry { item: string | null; weight: number }
+/** A random item of this tier carrying any of these tags. */
+export interface Draw { tier: number; tags: Tag[] }
+
+export interface LootEntry { item: string | Draw | null; weight: number }
 
 export type Offer = { item: string } | { skill: string };
+
+/** What a pick offers: fixed, or drawn fresh each run. */
+export type OfferSource = { fixed: Offer[] } | { items: Draw; count: number } | { skills: number };
 
 interface SpotBase {
   id: string;
@@ -71,15 +87,16 @@ interface SpotBase {
   sprite: string | null;
   /** Percent across and down the scene. */
   at: { x: number; y: number };
-  /** Gone once the counter reaches this time, with this line. */
+  /** Gone once the counter reaches this time, with this line; {name} is the friend there. */
   leaves?: { at: number; text: string };
 }
 
 export type SpotDef =
   | (SpotBase & { kind: 'search'; loot: LootEntry[] })
   | (SpotBase & { kind: 'item'; item: string })
-  | (SpotBase & { kind: 'friend'; character: string })
-  | (SpotBase & { kind: 'pick'; offers: Offer[] });
+  /** The friend here is drawn from the film's pool each run. */
+  | (SpotBase & { kind: 'friend' })
+  | (SpotBase & { kind: 'pick'; offers: OfferSource });
 
 export type Backdrop = 'cabin' | 'lake' | 'shed' | 'hall' | 'fire' | 'woods';
 
@@ -98,6 +115,8 @@ export interface FilmDef {
   marks: number[];
   killer: string;
   lead: string;
+  /** Friends who might turn up; each run puts a different few at its friend spots. */
+  friends: string[];
   acts: ActDef[];
   costs: Costs;
   slots: number;
@@ -113,7 +132,15 @@ export interface Member {
   alive: boolean;
 }
 
-export interface SpotState { done: boolean; gone: boolean; floor: string[] }
+export interface SpotState {
+  done: boolean;
+  gone: boolean;
+  floor: string[];
+  /** Who is waiting at a friend spot this run. */
+  character?: string;
+  /** What a pick offers this run. */
+  offers?: Offer[];
+}
 
 export interface RunState {
   film: string;
@@ -158,6 +185,7 @@ export type GameEvent =
       party: FighterSnap[]; target: string; lasts: number }
   | { t: 'trigger'; at: number; who: string; source: string; effect: Effect }
   | { t: 'burn'; at: number; amount: number; killerHp: number }
+  | { t: 'blast'; at: number; who: string; amount: number; killerHp: number }
   | { t: 'strike'; at: number; who: string; amount: number; killerHp: number; next: number }
   | { t: 'slash'; at: number; target: string; amount: number; hp: number; next: number }
   | { t: 'miss'; at: number; target: string; next: number }
