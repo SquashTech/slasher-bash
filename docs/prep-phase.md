@@ -34,6 +34,19 @@ https://claude.ai/artifact/CAgvg3ZSqcndcZYEjiUEDq (boards 4 and 4b).
 - **Something about to leave gets a quiet mark** (a flickering rim), not a worded chip. The
   line of copy comes when it actually goes.
 
+### Places and hotspots
+
+2026-12-16, per user direction. Replaces the tile grid and its walking costs (decided
+2026-10-12). Mock-up: board B of https://claude.ai/artifact/9cfHwFpS25e2BBZikduSTo.
+
+- **A film is a set of places, shown one at a time** as a drawn scene (Inscryption's cabin,
+  Darkest Dungeon's curios). Each place holds 4 or 5 tappable things, each tagged with its Time
+  cost.
+- **Moving between places costs Time.** Other places sit in a strip of tabs above the scene,
+  each showing what it costs to go there.
+- **An act break changes the places**: new ones open, old ones close or change.
+- **Handing an item to a friend** is allowed anywhere the two of them are together.
+
 ### Items and skills
 
 2026-12-16, per user direction. Replaces weight, Carry, the 4-item cap and the Party Pack
@@ -47,7 +60,7 @@ https://claude.ai/artifact/CAgvg3ZSqcndcZYEjiUEDq (boards 4 and 4b).
   Skills are the only thing that bends Time, which keeps them a different kind of reward.
 - **No Pack.** The decision lives in the full hand: a third item means drop one or walk past.
 - **Handing an item to a friend** stays, so the question is "who carries this", not "keep it for
-  later". Its cost waits on how the location is presented (below).
+  later".
 - **Only the cast fights.** Everything a character carries and knows counts in the battle.
 
 ## Placeholder values (flagged, not decided)
@@ -57,12 +70,15 @@ https://claude.ai/artifact/CAgvg3ZSqcndcZYEjiUEDq (boards 4 and 4b).
 | Hand to a friend | free | Cheap enough that the hand is about who, not when |
 | Item slots | 2 per character | Per user direction; listed so it can be tuned |
 | Skills on recruit | 1 per friend | Proposed starting point |
+| Things per place | 4 to 5 | Matches the old tag cap |
+| Travel between places | 0:02 to 0:03 | Close to a search, so leaving is a real spend |
 
 ## Open questions
 
-- **How is a location shown?** Grid, a scene with hotspots, or a node map per act. Comparison:
-  https://claude.ai/artifact/9cfHwFpS25e2BBZikduSTo. The answer decides whether moving costs
-  Time (decided 2026-10-12 for the grid) and whether handing needs friends to stand together.
+- **Can the cast split up?** Sending a friend to search the shed while you stay at the cabin
+  is the genre's oldest mistake and would double what one stretch of Time buys. It needs a
+  price, such as whoever is alone when he attacks fights alone. Shipped as "together" until
+  decided.
 - **Where do skills come from?** Proposal: each friend arrives with one, and choices in a film
   offer one of two.
 - **How many skills can a character hold?** Unbounded skills drift toward the stacking a cap on
