@@ -50,7 +50,7 @@ and the **WHEN HURT** trigger (each time he slashes them and they stay up).
   make that the reason to hand it to her. This is how roles can come from timer maths instead
   of tags.
 - **Support is the only steady healing.** Wendy patches the most hurt friend for 4 each fight
-  and Moss heals everyone 2. Gus and Lou support in other ways (cheaper Prep, Weaken).
+  and Moss patches the most hurt for 1 on every hit. Gus and Lou support in other ways (cheaper Prep, Weaken).
 - **The "items enhance the attack" invariant is already loose.** Armor, light and heal items
   act on the holder's defence or the whole cast. Proposal: "Items act on whoever holds them.
   Light is the one item that helps everyone."

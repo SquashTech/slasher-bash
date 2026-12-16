@@ -11,7 +11,7 @@ export const SKILLS: Record<string, SkillDef> = Object.fromEntries(
     { id: 'nosy', name: 'Nosy', hooks: [{ on: 'prep', effect: { kind: 'searchDraws', amount: 1 } }] },
     { id: 'rigged', name: 'Rigged it', hooks: [{ on: 'battleStart', effect: { kind: 'blindKiller', swings: 1 } }] },
     { id: 'skater', name: 'On wheels', hooks: [{ on: 'carried', effect: { kind: 'tempo', amount: 20 } }] },
-    { id: 'camp_medic', name: 'Camp medic', hooks: [{ on: 'battleStart', effect: { kind: 'healParty', amount: 2 } }] },
+    { id: 'camp_medic', name: 'Camp medic', hooks: [{ on: 'hit', effect: { kind: 'healAlly', amount: 1 } }] },
     { id: 'lifeguard', name: 'Lifeguard', hooks: [{ on: 'battleStart', effect: { kind: 'healAlly', amount: 4 } }] },
     { id: 'map_nerd', name: 'Read the map', hooks: [{ on: 'prep', effect: { kind: 'cheaper', action: 'travel', amount: 1 } }, { on: 'prep', effect: { kind: 'cheaper', action: 'search', amount: 1 } }] },
     { id: 'mellow', name: 'Mellow', hooks: [{ on: 'battleStart', effect: { kind: 'weakenKiller', amount: 1 } }] },
