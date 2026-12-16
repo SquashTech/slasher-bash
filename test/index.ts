@@ -1,11 +1,13 @@
 import { strict as assert } from 'assert';
+import { CAST } from '../src/data/cast';
 import { FILMS } from '../src/data/films';
 import { ITEMS } from '../src/data/items';
 import { KILLERS } from '../src/data/killers';
-import { CAST } from '../src/data/cast';
-import { apply, isLive, newRun, preview, weightOf } from '../src/engine/run';
+import { SKILLS } from '../src/data/skills';
+import { swingOf } from '../src/engine/battle';
+import { act, apply, isLive, newRun, place, preview } from '../src/engine/run';
 import { Rng } from '../src/engine/rng';
-import type { Command, RunState } from '../src/engine/types';
+import type { Command, GameEvent, RunState } from '../src/engine/types';
 
 let failed = 0;
 function test(name: string, fn: () => void): void {
@@ -20,147 +22,244 @@ function test(name: string, fn: () => void): void {
 
 const FILM = 'camp_bloodlake';
 
-test('every film marks one attack per killer attack and ends on a finale at the credits', () => {
+test('every film marks one attack per act and ends on a finale at the credits', () => {
   for (const f of Object.values(FILMS)) {
     const k = KILLERS[f.killer];
     assert.equal(f.marks.length, k.attacks.length, f.id);
+    assert.equal(f.acts.length, f.marks.length, f.id);
     assert.equal(f.marks[f.marks.length - 1], 0, f.id);
     assert.ok(k.attacks[k.attacks.length - 1].finale, f.id);
   }
 });
 
-test('every item, friend and loot entry a film names exists', () => {
+test('everything a film names exists, and spot ids are unique', () => {
+  for (const c of Object.values(CAST)) assert.ok(SKILLS[c.skill], c.id);
   for (const f of Object.values(FILMS)) {
     assert.ok(CAST[f.lead]);
-    for (const o of f.objects) {
-      if (o.kind === 'friend') assert.ok(CAST[o.character], o.id);
-      if (o.kind === 'item') assert.ok(ITEMS[o.item], o.id);
-      if (o.kind === 'container') for (const l of o.loot) if (l.item) assert.ok(ITEMS[l.item], l.item);
+    const ids = new Set<string>();
+    for (const a of f.acts) {
+      assert.ok(a.places.some((p) => p.id === a.start), a.name);
+      for (const p of a.places) {
+        for (const s of p.spots) {
+          assert.ok(!ids.has(s.id), s.id);
+          ids.add(s.id);
+          if (s.kind === 'friend') assert.ok(CAST[s.character], s.id);
+          if (s.kind === 'item') assert.ok(ITEMS[s.item], s.id);
+          if (s.kind === 'search') for (const l of s.loot) if (l.item) assert.ok(ITEMS[l.item], l.item);
+          if (s.kind === 'pick') for (const o of s.offers) assert.ok('skill' in o ? SKILLS[o.skill] : ITEMS[o.item], s.id);
+        }
+      }
     }
   }
 });
 
-test('item weights stay between 0 and 4', () => {
-  for (const i of Object.values(ITEMS)) assert.ok(i.weight >= 0 && i.weight <= 4, i.id);
-});
-
-test('walking costs a minute a tile and the preview shows the path', () => {
-  const s = newRun(FILM, 1);
-  const pv = preview(s, { t: 'move', who: 'nadia', to: { x: 2, y: 4 } });
-  assert.ok(pv.ok);
-  if (!pv.ok) return;
-  assert.equal(pv.path.length, 3);
-  assert.equal(pv.cost, 3);
-  assert.equal(pv.timeAfter, 57);
-});
-
-test('a preview spends nothing', () => {
-  const s = newRun(FILM, 1);
-  preview(s, { t: 'interact', who: 'nadia', object: 'drawer' });
-  assert.equal(s.time, 60);
-});
-
-test('recruiting adds the friend to the cast where they stood', () => {
-  const s0 = newRun(FILM, 1);
-  const { state } = apply(s0, { t: 'interact', who: 'nadia', object: 'f_rex' });
-  const rex = state.cast.find((m) => m.id === 'rex');
-  assert.ok(rex);
-  assert.deepEqual(rex!.pos, { x: 5, y: 8 });
-  assert.equal(s0.cast.length, 1, 'apply must not touch its input');
-});
-
-test('sending to the Pack is free and taking it back costs Time', () => {
-  let s = newRun(FILM, 1);
-  s.cast[0].items.push('pocket_knife');
-  s = apply(s, { t: 'send', who: 'nadia', slot: 0 }).state;
-  assert.equal(s.time, 60);
-  assert.deepEqual(s.pack, ['pocket_knife']);
-  s = apply(s, { t: 'retrieve', who: 'nadia', index: 0 }).state;
-  assert.equal(s.time, 59);
-  assert.deepEqual(s.cast[0].items, ['pocket_knife']);
-});
-
-test('a character holds four items at most and never more weight than Carry', () => {
-  const s = newRun(FILM, 1);
-  s.cast[0].items = ['pocket_knife', 'flashlight', 'lighter', 'snack_bar'];
-  s.pack = ['pocket_knife'];
-  const pv = preview(s, { t: 'retrieve', who: 'nadia', index: 0 });
-  assert.equal(pv.ok, false);
-  s.cast[0].items = ['fire_axe'];
-  s.pack = ['rope'];
-  assert.equal(preview(s, { t: 'retrieve', who: 'nadia', index: 0 }).ok, false);
-});
-
-test('a search that finds no room leaves the item where it was found', () => {
-  let s = newRun(FILM, 3);
-  s.cast[0].items = ['fire_axe', 'pocket_knife'];
-  s.pack = ['fire_axe', 'rope'];
-  for (let i = 0; i < 2; i++) {
-    const r = apply(s, { t: 'interact', who: 'nadia', object: 'drawer' });
-    s = r.state;
+test('every act offers half again what its stretch of Time can buy', () => {
+  for (const f of Object.values(FILMS)) {
+    f.acts.forEach((a, i) => {
+      const stretch = (i === 0 ? f.runtime : f.marks[i - 1]) - f.marks[i];
+      let total = 0;
+      for (const p of a.places) {
+        if (p.id !== a.start) total += p.travel;
+        for (const s of p.spots) {
+          total += s.kind === 'search' ? f.costs.search : s.kind === 'friend' ? f.costs.recruit : s.kind === 'pick' ? f.costs.pick : f.costs.take;
+        }
+      }
+      assert.ok(total >= stretch * 1.5, `${a.name}: ${total} for ${stretch}`);
+    });
   }
-  const found = s.objects.drawer.floor.length;
-  assert.equal(s.cast[0].items.length + s.pack.length + found >= 4, true);
 });
 
-test('crossing a mark starts an attack and the preview warns about it', () => {
+test('going somewhere costs its travel time', () => {
+  const s = newRun(FILM, 1);
+  const { state } = apply(s, { t: 'travel', to: 'dock' });
+  assert.equal(state.place, 'dock');
+  assert.equal(state.time, 58);
+  assert.equal(s.place, 'cabin', 'apply must not touch its input');
+});
+
+test('a skill that bends Time helps the whole cast', () => {
+  const s = newRun(FILM, 1);
+  s.cast[0].skills.push('shortcut');
+  const pv = preview(s, { t: 'travel', to: 'shed' });
+  assert.ok(pv.ok && pv.cost === 2);
+});
+
+test('full hands ask what to leave, and the left item waits at the spot', () => {
+  const s = newRun(FILM, 1);
+  s.cast[0].items = ['pocket_knife', 'lighter'];
+  const pv = preview(s, { t: 'interact', who: 'nadia', spot: 'stump' });
+  assert.ok(!pv.ok && pv.full);
+  const { state } = apply(s, { t: 'interact', who: 'nadia', spot: 'stump', drop: 0 });
+  assert.deepEqual(state.cast[0].items, ['lighter', 'hatchet']);
+  assert.deepEqual(state.spots.stump.floor, ['pocket_knife']);
+});
+
+test('picking one offer closes the rest', () => {
+  let s = newRun(FILM, 1);
+  s = apply(s, { t: 'travel', to: 'office' }).state;
+  assert.equal(preview(s, { t: 'interact', who: 'nadia', spot: 'handbook' }).ok, false);
+  s = apply(s, { t: 'interact', who: 'nadia', spot: 'handbook', option: 2 }).state;
+  assert.deepEqual(s.cast[0].skills, ['final_girl', 'scrapper']);
+  assert.equal(isLive(s, place(s).spots.find((x) => x.id === 'handbook')!), false);
+});
+
+test('a character learns two skills at most', () => {
+  const s = newRun(FILM, 1);
+  s.place = 'office';
+  s.cast[0].skills.push('shortcut');
+  assert.equal(preview(s, { t: 'interact', who: 'nadia', spot: 'handbook', option: 0 }).ok, false);
+});
+
+test('a friend who leaves is named in the preview and is gone after', () => {
+  let s = newRun(FILM, 1);
+  s = apply(s, { t: 'travel', to: 'office' }).state;
+  s = apply(s, { t: 'interact', who: 'nadia', spot: 'handbook', option: 0 }).state;
+  s = apply(s, { t: 'travel', to: 'dock' }).state;
+  const pv = preview(s, { t: 'travel', to: 'shed' });
+  assert.ok(pv.ok && pv.loses.includes('Penny'), JSON.stringify(pv));
+  const r = apply(s, { t: 'travel', to: 'shed' });
+  assert.ok(r.events.some((e) => e.t === 'left' && e.spot === 'penny'));
+  assert.equal(r.state.spots.penny.gone, true);
+});
+
+test('an attack ends the act and the next act starts somewhere new', () => {
   const s = newRun(FILM, 1);
   const pv = preview(s, { t: 'wait' });
   assert.ok(pv.ok && pv.attackAfter);
   const { state, events } = apply(s, { t: 'wait' });
   assert.ok(events.some((e) => e.t === 'battleStart'));
-  assert.equal(state.attack, 1);
+  if (state.outcome === 'playing') {
+    assert.equal(state.act, 1);
+    assert.equal(state.place, act(state).start);
+  }
 });
 
-test('the battle events replay to the state the engine ends on', () => {
+function battleOf(s: RunState): { state: RunState; events: GameEvent[] } {
+  return apply(s, { t: 'wait' });
+}
+
+test('battle events run forward in time and replay to the state the engine ends on', () => {
   const s = newRun(FILM, 1);
   s.cast[0].items = ['pocket_knife', 'flashlight'];
-  const { state, events } = apply(s, { t: 'wait' });
+  const { state, events } = battleOf(s);
+  let last = 0;
   const hp: Record<string, number> = {};
   for (const e of events) {
+    if (!('at' in e)) continue;
+    assert.ok(e.at >= last, `${e.t} at ${e.at} after ${last}`);
+    last = e.at;
     if (e.t === 'battleStart') for (const p of e.party) hp[p.id] = p.hp;
-    if (e.t === 'slash' || e.t === 'healed') hp[e.t === 'slash' ? e.target : e.who] = e.hp;
+    if (e.t === 'slash') hp[e.target] = e.hp;
+    if (e.t === 'healed') hp[e.who] = e.hp;
   }
   assert.equal(hp.nadia, state.cast[0].hp);
+});
+
+test('the dark slows everyone unless someone carries a light', () => {
+  const m = newRun(FILM, 1).cast[0];
+  assert.ok(swingOf(m, true).interval > swingOf(m, false).interval);
+  let s = newRun(FILM, 1);
+  s = apply(s, { t: 'wait' }).state;
+  if (s.outcome !== 'playing') return;
+  s.cast[0].items = ['flashlight'];
+  const { events } = battleOf(s);
+  const start = events.find((e) => e.t === 'battleStart');
+  assert.ok(start && start.t === 'battleStart' && start.dark && start.lit);
+});
+
+test('a heavy swings slower and harder than a quick one', () => {
+  const rex = { id: 'rex', hp: 14, maxHp: 14, items: [], skills: [], alive: true };
+  const penny = { id: 'penny', hp: 7, maxHp: 7, items: [], skills: [], alive: true };
+  assert.ok(swingOf(rex, false).interval > swingOf(penny, false).interval);
+  assert.ok(swingOf(rex, false).damage > swingOf(penny, false).damage);
+});
+
+test('he goes for the linebacker first', () => {
+  let s = newRun(FILM, 1);
+  s = apply(s, { t: 'travel', to: 'dock' }).state;
+  s = apply(s, { t: 'interact', who: 'nadia', spot: 'rex' }).state;
+  const { events } = battleOf(s);
+  const start = events.find((e) => e.t === 'battleStart');
+  assert.ok(start && start.t === 'battleStart' && start.target === 'rex');
 });
 
 test('if Nadia falls the film is lost', () => {
   const s = newRun(FILM, 1);
   s.cast[0].hp = 1;
-  const { state } = apply(s, { t: 'wait' });
+  const { state } = battleOf(s);
   assert.equal(state.outcome, 'lost');
 });
+
+function commands(s: RunState): Command[] {
+  const cmds: Command[] = [{ t: 'wait' }];
+  for (const p of act(s).places) cmds.push({ t: 'travel', to: p.id });
+  for (const m of s.cast.filter((c) => c.alive)) {
+    for (const sp of place(s).spots) {
+      if (!isLive(s, sp)) continue;
+      const options = sp.kind === 'pick' ? sp.offers.map((_, i) => i) : [undefined];
+      for (const option of options) {
+        cmds.push({ t: 'interact', who: m.id, spot: sp.id, option });
+        for (let d = 0; d < m.items.length; d++) cmds.push({ t: 'interact', who: m.id, spot: sp.id, option, drop: d });
+      }
+    }
+    m.items.forEach((_, slot) => {
+      cmds.push({ t: 'use', who: m.id, slot });
+      for (const o of s.cast) if (o.alive && o.id !== m.id) cmds.push({ t: 'hand', who: m.id, slot, to: o.id }, { t: 'hand', who: m.id, slot, to: o.id, swap: 0 });
+    });
+  }
+  return cmds;
+}
+
+function checkInvariants(s: RunState): void {
+  const f = FILMS[FILM];
+  for (const m of s.cast) {
+    assert.ok(m.items.length <= f.slots, 'two items');
+    assert.ok(m.skills.length <= f.skillCap, 'skill cap');
+  }
+  assert.ok(s.time >= 0, 'time');
+}
 
 function randomPilot(seed: number): RunState {
   const rng = new Rng(seed);
   let s = newRun(FILM, seed);
-  const f = FILMS[FILM];
-  for (let step = 0; step < 400 && s.outcome === 'playing'; step++) {
-    const cmds: Command[] = [{ t: 'wait' }];
-    for (const m of s.cast.filter((c) => c.alive)) {
-      for (const o of f.objects) if (isLive(s, o)) cmds.push({ t: 'interact', who: m.id, object: o.id });
-      m.items.forEach((_, slot) => cmds.push({ t: 'send', who: m.id, slot }));
-      s.pack.forEach((_, index) => cmds.push({ t: 'retrieve', who: m.id, index }, { t: 'use', who: m.id, index }));
-    }
-    const legal = cmds.filter((c) => preview(s, c).ok);
+  for (let step = 0; step < 500 && s.outcome === 'playing'; step++) {
+    const legal = commands(s).filter((c) => preview(s, c).ok);
     assert.ok(legal.length > 0, `stranded at step ${step}`);
-    const pick = legal.length > 1 && rng.next() < 0.9 ? legal[1 + Math.floor(rng.next() * (legal.length - 1))] : legal[0];
+    const pick = legal.length > 1 && rng.next() < 0.92 ? legal[1 + Math.floor(rng.next() * (legal.length - 1))] : legal[0];
     s = apply(s, pick).state;
-    for (const m of s.cast) {
-      assert.ok(m.items.length <= f.slotCap, 'slot cap');
-      assert.ok(weightOf(m.items) <= m.carry, 'carry');
-    }
-    assert.ok(weightOf(s.pack) <= s.packLimit, 'pack limit');
-    assert.ok(s.time >= 0, 'time');
+    checkInvariants(s);
   }
   return s;
 }
 
-test('random pilots always reach the credits or a loss without getting stuck', () => {
-  const tally = { won: 0, lost: 0, playing: 0 };
-  for (let seed = 1; seed <= 300; seed++) tally[randomPilot(seed).outcome] += 1;
-  assert.equal(tally.playing, 0);
-  console.log(`     random pilots: ${tally.won} won, ${tally.lost} lost`);
+/** Takes the most valuable thing it can reach each turn: a rough stand-in for a player who cares. */
+function greedyPilot(seed: number): RunState {
+  const rng = new Rng(seed);
+  let s = newRun(FILM, seed);
+  for (let step = 0; step < 500 && s.outcome === 'playing'; step++) {
+    const here = commands(s).filter((c) => c.t === 'interact' && preview(s, c).ok);
+    const away = act(s).places.filter((p) => p.id !== s.place && p.spots.some((x) => isLive(s, x)));
+    let cmd: Command = { t: 'wait' };
+    if (here.length) cmd = here[Math.floor(rng.next() * here.length)];
+    else if (away.length) cmd = { t: 'travel', to: away[Math.floor(rng.next() * away.length)].id };
+    const pv = preview(s, cmd);
+    if (!pv.ok || (pv.attackAfter && cmd.t !== 'wait')) cmd = { t: 'wait' };
+    s = apply(s, cmd).state;
+    checkInvariants(s);
+  }
+  return s;
+}
+
+test('pilots always reach the credits or a loss without getting stuck', () => {
+  const random = { won: 0, lost: 0, playing: 0 };
+  const greedy = { won: 0, lost: 0, playing: 0 };
+  for (let seed = 1; seed <= 300; seed++) {
+    random[randomPilot(seed).outcome] += 1;
+    greedy[greedyPilot(seed).outcome] += 1;
+  }
+  assert.equal(random.playing + greedy.playing, 0);
+  console.log(`     random pilots: ${random.won} won, ${random.lost} lost`);
+  console.log(`     greedy pilots: ${greedy.won} won, ${greedy.lost} lost`);
 });
 
 if (failed) {

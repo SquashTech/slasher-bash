@@ -45,7 +45,8 @@ https://claude.ai/artifact/CAgvg3ZSqcndcZYEjiUEDq (boards 4 and 4b).
 - **Moving between places costs Time.** Other places sit in a strip of tabs above the scene,
   each showing what it costs to go there.
 - **An act break changes the places**: new ones open, old ones close or change.
-- **Handing an item to a friend** is allowed anywhere the two of them are together.
+- **The cast never splits up.** Everyone moves together, so there's no one to send anywhere.
+  Splitting up means too much micromanagement. Handing an item to a friend works anywhere.
 
 ### Items and skills
 

@@ -92,9 +92,6 @@ export function bed(kind: Bed): void {
     bedNodes.push(o);
   }
 
-  if (kind === 'attack') {
-    bedTimer = window.setInterval(() => { thump(0); thump(0.22); }, 900);
-  }
 }
 
 function thump(delay: number): void {
@@ -161,6 +158,7 @@ export const sfx = {
   burn: () => burst(0.3, 400, 0.2),
   down: () => { tone(200, 0.9, 'sawtooth', 0.15, 40); burst(0.5, 200, 0.3); },
   win: () => [392, 523, 659, 784].forEach((f, i) => tone(f, 0.5, 'triangle', 0.1, undefined, i * 0.18)),
+  heart: () => { thump(0); thump(0.2); },
   vcr: () => { tone(90, 0.3, 'square', 0.08, 140); burst(0.5, 1200, 0.15, 0.1); },
 };
 

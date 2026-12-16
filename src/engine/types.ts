@@ -1,30 +1,35 @@
-export interface Pos { x: number; y: number }
-
-export type Trigger = 'battleStart' | 'carried' | 'lowHealth' | 'pickup' | 'use';
+export type Trigger = 'carried' | 'battleStart' | 'hit' | 'lowHealth' | 'use' | 'prep';
 
 export type Effect =
   | { kind: 'addDamage'; amount: number }
+  /** Percent faster swings; negative is slower. */
+  | { kind: 'tempo'; amount: number }
   | { kind: 'armor'; amount: number }
+  /** The first swing comes this percent sooner. */
+  | { kind: 'headStart'; amount: number }
+  | { kind: 'light' }
+  | { kind: 'taunt' }
   | { kind: 'heal'; amount: number }
   | { kind: 'healParty'; amount: number }
-  | { kind: 'stunKiller'; rounds: number }
+  | { kind: 'stunKiller'; ms: number }
   | { kind: 'blindKiller'; swings: number }
-  | { kind: 'burnKiller'; amount: number; rounds: number }
-  | { kind: 'gainCarry'; amount: number }
-  | { kind: 'gainPack'; amount: number };
+  | { kind: 'burnKiller'; amount: number; ms: number }
+  | { kind: 'searchDraws'; amount: number }
+  | { kind: 'cheaper'; action: 'search' | 'travel' | 'recruit'; amount: number };
 
 export interface Hook { on: Trigger; effect: Effect; consume?: boolean }
 
 export interface ItemDef {
   id: string;
   name: string;
-  weight: number;
   /** Rank used when a searcher draws more than one and keeps the best. */
   value: number;
   icon: string | null;
   blurb: string;
   hooks: Hook[];
 }
+
+export interface SkillDef { id: string; name: string; blurb: string; hooks: Hook[] }
 
 export interface CharacterDef {
   id: string;
@@ -33,108 +38,128 @@ export interface CharacterDef {
   blurb: string;
   hp: number;
   damage: number;
-  carry: number;
-  /** Draws per search; the best draw is kept. */
-  searchDraws: number;
-  hooks: Hook[];
+  /** Milliseconds between swings. */
+  interval: number;
+  skill: string;
 }
 
-export interface KillerAttack { hp: number; damage: number; finale: boolean }
+export interface KillerAttack {
+  hp: number;
+  damage: number;
+  interval: number;
+  armor: number;
+  /** Without a light, the cast swings half as often. */
+  dark: boolean;
+  finale: boolean;
+  /** How long he stays before he melts back into the dark (or the sun comes up). */
+  lasts: number;
+  tell: string;
+}
 
 export interface KillerDef { id: string; name: string; sprite: string; attacks: KillerAttack[] }
 
-export type TileKind = 'grass' | 'dirt' | 'floor' | 'lake' | 'wall' | 'pine';
-
 export interface LootEntry { item: string | null; weight: number }
 
-export type PlacedDef =
-  | { kind: 'container'; id: string; name: string; sprite: string; at: Pos; pulls: number; loot: LootEntry[] }
-  | { kind: 'item'; id: string; name: string; sprite: string; at: Pos; item: string }
-  | { kind: 'friend'; id: string; at: Pos; character: string };
+export type Offer = { item: string } | { skill: string };
 
-export interface Costs { walk: number; search: number; take: number; recruit: number; retrieve: number; use: number }
+interface SpotBase {
+  id: string;
+  name: string;
+  sprite: string | null;
+  /** Percent across and down the scene. */
+  at: { x: number; y: number };
+  /** Gone once the counter reaches this time, with this line. */
+  leaves?: { at: number; text: string };
+}
+
+export type SpotDef =
+  | (SpotBase & { kind: 'search'; loot: LootEntry[] })
+  | (SpotBase & { kind: 'item'; item: string })
+  | (SpotBase & { kind: 'friend'; character: string })
+  | (SpotBase & { kind: 'pick'; offers: Offer[] });
+
+export type Backdrop = 'cabin' | 'lake' | 'shed' | 'hall' | 'fire' | 'woods';
+
+export interface PlaceDef { id: string; name: string; backdrop: Backdrop; travel: number; spots: SpotDef[] }
+
+export interface ActDef { name: string; start: string; places: PlaceDef[] }
+
+export interface Costs { search: number; take: number; recruit: number; pick: number; use: number }
 
 export interface FilmDef {
   id: string;
   title: string;
   cover: string;
-  /** Runtime in minutes; the counter counts down from here to the credits. */
   runtime: number;
-  /** Time remaining at which he attacks, one per entry of the killer's attacks. */
+  /** Time left when he attacks; attack i ends act i. */
   marks: number[];
   killer: string;
   lead: string;
-  map: string[];
-  legend: Record<string, TileKind>;
-  start: Pos;
-  objects: PlacedDef[];
+  acts: ActDef[];
   costs: Costs;
-  slotCap: number;
-  packLimit: number;
+  slots: number;
+  skillCap: number;
 }
 
 export interface Member {
   id: string;
   hp: number;
   maxHp: number;
-  damage: number;
-  carry: number;
-  pos: Pos;
   items: string[];
+  skills: string[];
   alive: boolean;
 }
 
-export interface ObjectState { id: string; pullsLeft: number; floor: string[]; recruited: boolean }
+export interface SpotState { done: boolean; gone: boolean; floor: string[] }
 
 export interface RunState {
   film: string;
   rng: number;
   time: number;
-  /** Index of the next attack. */
-  attack: number;
+  /** Current act, which is also the index of the next attack. */
+  act: number;
+  place: string;
   cast: Member[];
-  pack: string[];
-  packLimit: number;
-  objects: Record<string, ObjectState>;
+  spots: Record<string, SpotState>;
   outcome: 'playing' | 'won' | 'lost';
 }
 
 export type Command =
-  | { t: 'move'; who: string; to: Pos }
-  | { t: 'interact'; who: string; object: string }
-  | { t: 'send'; who: string; slot: number }
-  | { t: 'retrieve'; who: string; index: number }
-  | { t: 'use'; who: string; index: number }
-  | { t: 'hand'; who: string; slot: number; to: string }
+  | { t: 'travel'; to: string }
+  /** `option` picks an offer; `drop` names the slot to leave behind when hands are full. */
+  | { t: 'interact'; who: string; spot: string; option?: number; drop?: number }
+  /** `swap` names the slot that comes back when their hands are full. */
+  | { t: 'hand'; who: string; slot: number; to: string; swap?: number }
+  | { t: 'use'; who: string; slot: number }
   | { t: 'wait' };
 
 export type Preview =
-  | { ok: true; label: string; cost: number; timeBefore: number; timeAfter: number; path: Pos[]; end: Pos | null; attackAfter: boolean }
-  | { ok: false; reason: string };
+  | { ok: true; label: string; cost: number; timeBefore: number; timeAfter: number; attackAfter: boolean; loses: string[] }
+  | { ok: false; reason: string; full?: boolean };
 
-export type Destination = 'hands' | 'pack' | 'floor';
-
-export interface FighterSnap { id: string; hp: number; maxHp: number }
+export interface FighterSnap { id: string; hp: number; maxHp: number; interval: number; next: number }
 
 export type GameEvent =
-  | { t: 'moved'; who: string; path: Pos[] }
+  | { t: 'traveled'; to: string }
   | { t: 'spent'; before: number; after: number }
-  | { t: 'searched'; who: string; object: string; item: string | null; to: Destination | null }
-  | { t: 'took'; who: string; object: string; item: string; to: Destination }
-  | { t: 'recruited'; who: string; friend: string }
-  | { t: 'sent'; who: string; item: string }
-  | { t: 'retrieved'; who: string; item: string }
-  | { t: 'used'; who: string; item: string }
-  | { t: 'handed'; who: string; to: string; item: string }
-  | { t: 'grew'; who: string; item: string; effect: Effect }
-  | { t: 'battleStart'; attack: number; finale: boolean; killer: { id: string; hp: number; maxHp: number; damage: number }; party: FighterSnap[] }
-  | { t: 'round'; n: number }
-  | { t: 'trigger'; who: string; item: string | null; effect: Effect }
-  | { t: 'burn'; amount: number; killerHp: number }
-  | { t: 'strike'; who: string; amount: number; killerHp: number }
-  | { t: 'slash'; target: string; amount: number; hp: number }
-  | { t: 'miss'; target: string }
-  | { t: 'stunned' }
-  | { t: 'healed'; who: string; amount: number; hp: number }
-  | { t: 'down'; who: string }
-  | { t: 'battleEnd'; outcome: 'fled' | 'killed' | 'dawn' | 'lost'; fallen: string[] };
+  | { t: 'searched'; who: string; spot: string; item: string | null; to: string | null }
+  | { t: 'took'; who: string; spot: string; item: string; dropped: string | null }
+  | { t: 'learned'; who: string; skill: string }
+  | { t: 'recruited'; friend: string }
+  | { t: 'handed'; who: string; to: string; item: string; back: string | null }
+  | { t: 'used'; who: string; item: string; healed: number }
+  | { t: 'left'; spot: string; text: string }
+  | { t: 'actBreak'; act: number }
+  | { t: 'battleStart'; at: number; attack: number; finale: boolean; dark: boolean; lit: boolean;
+      killer: { id: string; hp: number; maxHp: number; interval: number; next: number; armor: number };
+      party: FighterSnap[]; target: string; lasts: number }
+  | { t: 'trigger'; at: number; who: string; source: string; effect: Effect }
+  | { t: 'burn'; at: number; amount: number; killerHp: number }
+  | { t: 'strike'; at: number; who: string; amount: number; killerHp: number; next: number }
+  | { t: 'slash'; at: number; target: string; amount: number; hp: number; next: number }
+  | { t: 'miss'; at: number; target: string; next: number }
+  | { t: 'stunned'; at: number; next: number }
+  | { t: 'aim'; at: number; target: string }
+  | { t: 'healed'; at: number; who: string; amount: number; hp: number }
+  | { t: 'down'; at: number; who: string }
+  | { t: 'battleEnd'; at: number; outcome: 'fled' | 'killed' | 'dawn' | 'lost'; fallen: string[] };

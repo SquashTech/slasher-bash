@@ -1,139 +1,187 @@
 import { CAST } from '../data/cast';
 import { FILMS } from '../data/films';
 import { ITEMS } from '../data/items';
-import type { Rng } from './rng';
+import { SKILLS } from '../data/skills';
 import type { Effect, GameEvent, Hook, KillerDef, Member, RunState } from './types';
 
-export const ROUND_CAP = 20;
+export const TICK = 100;
+/** Without a light, every swing takes this much longer. */
+const DARK_SLOW = 1.5;
 
-interface Foe { hp: number; damage: number; stun: number; blind: number; burn: number; burnRounds: number }
+interface Source { source: string; hook: Hook; item: boolean }
 
-function hooksOf(m: Member): { item: string | null; hook: Hook }[] {
-  const out: { item: string | null; hook: Hook }[] = CAST[m.id].hooks.map((hook) => ({ item: null, hook }));
-  for (const item of m.items) for (const hook of ITEMS[item].hooks) out.push({ item, hook });
+interface Fighter {
+  m: Member;
+  damage: number;
+  armor: number;
+  interval: number;
+  next: number;
+  taunt: boolean;
+}
+
+interface Foe { hp: number; damage: number; interval: number; next: number; armor: number; blind: number; burn: number; burnUntil: number }
+
+export function sourcesOf(m: Member): Source[] {
+  const out: Source[] = [];
+  for (const s of m.skills) for (const hook of SKILLS[s].hooks) out.push({ source: s, hook, item: false });
+  for (const i of m.items) for (const hook of ITEMS[i].hooks) out.push({ source: i, hook, item: true });
   return out;
 }
 
-function carried(m: Member, kind: 'addDamage' | 'armor'): number {
+function carried(m: Member, kind: Effect['kind']): number {
   let sum = 0;
-  for (const { hook } of hooksOf(m)) {
-    if (hook.on === 'carried' && hook.effect.kind === kind) sum += hook.effect.amount;
+  for (const { hook } of sourcesOf(m)) {
+    if (hook.on !== 'carried' || hook.effect.kind !== kind) continue;
+    sum += 'amount' in hook.effect ? hook.effect.amount : 1;
   }
   return sum;
 }
 
-function heal(m: Member, amount: number, events: GameEvent[]): void {
-  const gained = Math.min(m.maxHp, m.hp + amount) - m.hp;
-  if (gained <= 0) return;
-  m.hp += gained;
-  events.push({ t: 'healed', who: m.id, amount: gained, hp: m.hp });
+export function isLit(party: Member[]): boolean {
+  return party.some((m) => carried(m, 'light') > 0);
 }
 
-function applyEffect(effect: Effect, m: Member, party: Member[], foe: Foe, events: GameEvent[]): void {
-  switch (effect.kind) {
-    case 'blindKiller': foe.blind += effect.swings; break;
-    case 'stunKiller': foe.stun += effect.rounds; break;
-    case 'burnKiller':
-      foe.burn = Math.max(foe.burn, effect.amount);
-      foe.burnRounds = Math.max(foe.burnRounds, effect.rounds);
-      break;
-    case 'heal': heal(m, effect.amount, events); break;
-    case 'healParty': for (const p of party) heal(p, effect.amount, events); break;
-    default: break;
-  }
+/** Swing stats as the battle will use them; the view shows the same numbers in Prep. */
+export function swingOf(m: Member, dark: boolean): { damage: number; interval: number } {
+  const tempo = Math.max(-75, carried(m, 'tempo'));
+  let interval = Math.round((CAST[m.id].interval * 100) / (100 + tempo));
+  if (dark) interval = Math.round(interval * DARK_SLOW);
+  return { damage: CAST[m.id].damage + carried(m, 'addDamage'), interval };
 }
 
-/** Resolves one attack in place on `state`, appending its events. The view replays them. */
-export function fight(state: RunState, killer: KillerDef, _rng: Rng, events: GameEvent[]): void {
-  const spec = killer.attacks[state.attack];
+/** Resolves one attack in place on `state`, appending timed events for the view to replay. */
+export function fight(state: RunState, killer: KillerDef, events: GameEvent[]): void {
+  const spec = killer.attacks[state.act];
   const lead = FILMS[state.film].lead;
   const party = state.cast.filter((m) => m.alive);
-  const foe: Foe = { hp: spec.hp, damage: spec.damage, stun: 0, blind: 0, burn: 0, burnRounds: 0 };
+  const lit = isLit(party);
+  const dark = spec.dark && !lit;
+  const fighters: Fighter[] = party.map((m) => {
+    const s = swingOf(m, dark);
+    const head = Math.min(90, carried(m, 'headStart'));
+    return {
+      m, damage: s.damage, interval: s.interval, armor: carried(m, 'armor'),
+      next: Math.max(TICK, Math.round((s.interval * (100 - head)) / 100 / TICK) * TICK),
+      taunt: carried(m, 'taunt') > 0,
+    };
+  });
+  const foe: Foe = { hp: spec.hp, damage: spec.damage, interval: spec.interval, next: spec.interval, armor: spec.armor, blind: 0, burn: 0, burnUntil: 0 };
   const fallen: string[] = [];
+  const spent = new Set<string>();
+  let t = 0;
+
+  const living = () => fighters.filter((x) => x.m.alive);
+  const aim = (): Fighter => {
+    const pool = living().filter((x) => x.taunt).length ? living().filter((x) => x.taunt) : living();
+    let best = pool[0];
+    for (const x of pool) if (x.m.hp <= best.m.hp) best = x;
+    return best;
+  };
 
   events.push({
-    t: 'battleStart',
-    attack: state.attack,
-    finale: spec.finale,
-    killer: { id: killer.id, hp: spec.hp, maxHp: spec.hp, damage: spec.damage },
-    party: party.map((m) => ({ id: m.id, hp: m.hp, maxHp: m.maxHp })),
+    t: 'battleStart', at: 0, attack: state.act, finale: spec.finale, dark: spec.dark, lit,
+    killer: { id: killer.id, hp: spec.hp, maxHp: spec.hp, interval: spec.interval, next: foe.next, armor: spec.armor },
+    party: fighters.map((x) => ({ id: x.m.id, hp: x.m.hp, maxHp: x.m.maxHp, interval: x.interval, next: x.next })),
+    target: aim().m.id,
+    lasts: spec.lasts,
   });
+  let target = aim().m.id;
 
-  for (const m of party) {
-    for (const { item, hook } of hooksOf(m)) {
-      if (hook.on !== 'battleStart') continue;
-      events.push({ t: 'trigger', who: m.id, item, effect: hook.effect });
-      applyEffect(hook.effect, m, party, foe, events);
+  const heal = (m: Member, amount: number) => {
+    const gained = Math.min(m.maxHp, m.hp + amount) - m.hp;
+    if (gained <= 0) return;
+    m.hp += gained;
+    events.push({ t: 'healed', at: t, who: m.id, amount: gained, hp: m.hp });
+  };
+
+  const run = (x: Fighter, s: Source) => {
+    const e = s.hook.effect;
+    events.push({ t: 'trigger', at: t, who: x.m.id, source: s.source, effect: e });
+    switch (e.kind) {
+      case 'blindKiller': foe.blind += e.swings; break;
+      case 'stunKiller':
+        foe.next = Math.max(foe.next, t) + e.ms;
+        events.push({ t: 'stunned', at: t, next: foe.next });
+        break;
+      case 'burnKiller':
+        foe.burn = Math.max(foe.burn, e.amount);
+        foe.burnUntil = Math.max(foe.burnUntil, t + e.ms);
+        break;
+      case 'heal': heal(x.m, e.amount); break;
+      case 'healParty': for (const y of living()) heal(y.m, e.amount); break;
+      default: break;
     }
-  }
+  };
 
-  const living = () => party.filter((m) => m.alive);
+  const reaim = () => {
+    if (!living().length) return;
+    const next = aim().m.id;
+    if (next !== target) {
+      target = next;
+      events.push({ t: 'aim', at: t, target });
+    }
+  };
+
+  for (const x of fighters) for (const s of sourcesOf(x.m)) if (s.hook.on === 'battleStart') run(x, s);
+  reaim();
+
   let outcome: 'fled' | 'killed' | 'dawn' | 'lost' | null = null;
+  const dead = () => foe.hp <= 0;
 
-  for (let round = 1; round <= ROUND_CAP && !outcome; round++) {
-    events.push({ t: 'round', n: round });
-
-    if (foe.burnRounds > 0) {
-      foe.burnRounds -= 1;
+  for (t = TICK; t <= spec.lasts && !outcome; t += TICK) {
+    if (foe.burnUntil >= t && t % 1000 === 0 && foe.burn > 0) {
       foe.hp = Math.max(0, foe.hp - foe.burn);
-      events.push({ t: 'burn', amount: foe.burn, killerHp: foe.hp });
+      events.push({ t: 'burn', at: t, amount: foe.burn, killerHp: foe.hp });
+      if (dead()) break;
     }
 
-    for (const m of living()) {
-      if (foe.hp <= 0) break;
-      const amount = m.damage + carried(m, 'addDamage');
+    for (const x of living()) {
+      if (x.next > t) continue;
+      const amount = Math.max(1, x.damage - foe.armor);
       foe.hp = Math.max(0, foe.hp - amount);
-      events.push({ t: 'strike', who: m.id, amount, killerHp: foe.hp });
+      x.next = t + x.interval;
+      events.push({ t: 'strike', at: t, who: x.m.id, amount, killerHp: foe.hp, next: x.next });
+      if (dead()) break;
+      for (const s of sourcesOf(x.m)) if (s.hook.on === 'hit') run(x, s);
+      if (dead()) break;
     }
-    if (foe.hp <= 0) {
-      outcome = spec.finale ? 'killed' : 'fled';
-      break;
-    }
+    if (dead()) break;
 
-    if (foe.stun > 0) {
-      foe.stun -= 1;
-      events.push({ t: 'stunned' });
-      continue;
-    }
-
-    // He goes for whoever looks weakest; a tie goes to the one who was last to join.
-    const targets = living();
-    let target = targets[0];
-    for (const m of targets) if (m.hp <= target.hp) target = m;
-
+    if (foe.next > t) continue;
+    const victim = aim();
+    foe.next = t + foe.interval;
     if (foe.blind > 0) {
       foe.blind -= 1;
-      events.push({ t: 'miss', target: target.id });
+      events.push({ t: 'miss', at: t, target: victim.m.id, next: foe.next });
+      continue;
+    }
+    const amount = Math.max(0, foe.damage - victim.armor);
+    victim.m.hp = Math.max(0, victim.m.hp - amount);
+    events.push({ t: 'slash', at: t, target: victim.m.id, amount, hp: victim.m.hp, next: foe.next });
+
+    if (victim.m.hp <= 0) {
+      victim.m.alive = false;
+      victim.m.items = [];
+      fallen.push(victim.m.id);
+      events.push({ t: 'down', at: t, who: victim.m.id });
+      if (victim.m.id === lead || !living().length) outcome = 'lost';
+      else reaim();
       continue;
     }
 
-    const amount = Math.max(0, foe.damage - carried(target, 'armor'));
-    target.hp = Math.max(0, target.hp - amount);
-    events.push({ t: 'slash', target: target.id, amount, hp: target.hp });
-
-    if (target.hp <= 0) {
-      target.alive = false;
-      target.items = [];
-      fallen.push(target.id);
-      events.push({ t: 'down', who: target.id });
-      if (target.id === lead || living().length === 0) outcome = 'lost';
-      continue;
-    }
-
-    if (target.hp * 2 <= target.maxHp) {
-      const idx = target.items.findIndex((id) => ITEMS[id].hooks.some((h) => h.on === 'lowHealth'));
-      if (idx >= 0) {
-        const item = target.items[idx];
-        const hook = ITEMS[item].hooks.find((h) => h.on === 'lowHealth')!;
-        events.push({ t: 'trigger', who: target.id, item, effect: hook.effect });
-        applyEffect(hook.effect, target, party, foe, events);
-        if (hook.consume) target.items.splice(idx, 1);
+    if (victim.m.hp * 2 <= victim.m.maxHp) {
+      const s = sourcesOf(victim.m).find((y) => y.hook.on === 'lowHealth' && !spent.has(`${victim.m.id}:${y.source}`));
+      if (s) {
+        run(victim, s);
+        if (s.item && s.hook.consume) victim.m.items.splice(victim.m.items.indexOf(s.source), 1);
+        else spent.add(`${victim.m.id}:${s.source}`);
       }
     }
+    reaim();
   }
 
-  if (!outcome) outcome = spec.finale ? 'dawn' : 'fled';
+  if (!outcome) outcome = dead() ? (spec.finale ? 'killed' : 'fled') : spec.finale ? 'dawn' : 'fled';
   if (outcome === 'lost') state.outcome = 'lost';
   else if (spec.finale) state.outcome = 'won';
-  events.push({ t: 'battleEnd', outcome, fallen });
+  events.push({ t: 'battleEnd', at: Math.min(t, spec.lasts), outcome, fallen });
 }

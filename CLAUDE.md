@@ -23,9 +23,6 @@ auto-battles fought by whatever the cast carries.
 - Every Prep action is a real choice. If a tap has an obvious answer, the content is wrong.
 - Content is data. New item behaviour extends the `Effect` / `Trigger` vocabulary.
 
-The first playable still runs the older rules (weight, the Pack, turn-based battles). The docs
-win where they disagree.
-
 ## Docs
 - `docs/prep-phase.md`: decided Prep rules, items and skills.
 - `docs/battle.md`: decided battle rules.
