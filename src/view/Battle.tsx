@@ -4,18 +4,21 @@ import { ITEMS } from '../data/items';
 import { KILLERS } from '../data/killers';
 import { SKILLS } from '../data/skills';
 import { film } from '../engine/run';
-import type { Effect, GameEvent, RunState } from '../engine/types';
+import type { Effect, FighterSnap, GameEvent, RunState } from '../engine/types';
 import { art } from './art';
 import { sfx } from './audio';
+import { Backdrop } from './Backdrop';
 import { Face } from './Face';
 import { ItemIcon } from './ItemIcon';
+import { Glyph } from './Notation';
 
 type End = Extract<GameEvent, { t: 'battleEnd' }>;
 type Start = Extract<GameEvent, { t: 'battleStart' }>;
 type Timed = Extract<GameEvent, { at: number }>;
 
 interface Float { key: number; who: string; text: string; cls: string }
-interface Pulse { kind: 'lunge' | 'hurt' | 'stun'; wall: number }
+interface Pulse { kind: 'lunge' | 'hurt' | 'stun' | 'fire'; wall: number }
+interface Line { key: number; source: string | null; text: string; bad: boolean }
 
 interface View {
   start: Start;
@@ -27,7 +30,10 @@ interface View {
   down: string[];
   floats: Float[];
   pulse: Record<string, Pulse>;
-  log: { source: string | null; text: string } | null;
+  log: Line[];
+  blind: number;
+  burn: number;
+  weak: number;
   flash: number;
   shake: number;
   end: End | null;
@@ -36,6 +42,7 @@ interface View {
 /** Real-time lead-in so the banner lands before the timers start. */
 const PREROLL = 1300;
 const PULSE_MS = 240;
+const LOG_LINES = 3;
 
 let floatKey = 0;
 
@@ -53,6 +60,7 @@ function effectText(e: Effect, who: string): string {
     case 'healParty': return `${n} patches everyone up.`;
     case 'healAlly': return `${n} patches someone up.`;
     case 'weakenKiller': return 'He hesitates.';
+    case 'damageKiller': return `${n} catches him off guard.`;
     default: return '';
   }
 }
@@ -67,21 +75,29 @@ function init(start: Start): View {
     khp: start.killer.hp,
     last, next,
     target: start.target,
-    down: [], floats: [], pulse: {}, log: null, flash: 0, shake: 1, end: null,
+    down: [], floats: [], pulse: {}, log: [], blind: 0, burn: 0, weak: 0, flash: 0, shake: 1, end: null,
   };
 }
 
 function step(v: View, e: Timed, loud: boolean): View {
   const float = (who: string, text: string, cls: string) => [...v.floats.slice(-10), { key: ++floatKey, who, text, cls }];
   const pulse = (who: string, kind: Pulse['kind']) => ({ ...v.pulse, [who]: { kind, wall: performance.now() } });
+  const say = (text: string, source: string | null = null, bad = false) => [...v.log, { key: ++floatKey, source, text, bad }].slice(-LOG_LINES);
   switch (e.t) {
-    case 'trigger':
-      if (!loud) return v;
-      (e.effect.kind === 'heal' || e.effect.kind === 'healParty' || e.effect.kind === 'healAlly' ? sfx.heal : e.effect.kind === 'burnKiller' ? sfx.burn : sfx.find)();
-      return effectText(e.effect, e.who) ? { ...v, log: { source: e.source, text: effectText(e.effect, e.who) } } : v;
+    case 'trigger': {
+      const fx = e.effect;
+      const status = {
+        blind: v.blind + (fx.kind === 'blindKiller' ? fx.swings : 0),
+        burn: v.burn + (fx.kind === 'burnKiller' ? fx.amount : 0),
+        weak: v.weak + (fx.kind === 'weakenKiller' ? fx.amount : 0),
+      };
+      const text = effectText(fx, e.who);
+      if (loud) (fx.kind === 'heal' || fx.kind === 'healParty' || fx.kind === 'healAlly' ? sfx.heal : fx.kind === 'burnKiller' ? sfx.burn : sfx.find)();
+      return { ...v, ...status, pulse: pulse(`${e.who}:${e.source}`, 'fire'), log: text ? say(text, e.source) : v.log };
+    }
     case 'burn':
       if (loud) sfx.burn();
-      return { ...v, khp: e.killerHp, pulse: pulse('killer', 'hurt'), floats: float('killer', `-${e.amount}`, 'burn') };
+      return { ...v, khp: e.killerHp, burn: Math.max(0, e.amount - 1), pulse: pulse('killer', 'hurt'), floats: float('killer', `-${e.amount}`, 'burn') };
     case 'blast':
       if (loud) sfx.strike();
       return { ...v, khp: e.killerHp, pulse: pulse('killer', 'hurt'), floats: float('killer', `-${e.amount}`, 'dmg') };
@@ -97,24 +113,27 @@ function step(v: View, e: Timed, loud: boolean): View {
       return {
         ...v, hp: { ...v.hp, [e.target]: e.hp }, last: { ...v.last, killer: e.at }, next: { ...v.next, killer: e.next },
         pulse: { ...pulse('killer', 'lunge'), [e.target]: { kind: 'hurt', wall: performance.now() } },
-        floats: float(e.target, `-${e.amount}`, 'dmg'), flash: v.flash + 1, shake: v.shake + 1,
-        log: { source: null, text: `He goes for ${CAST[e.target].name}.` },
+        floats: float(e.target, e.amount ? `-${e.amount}` : 'BLOCKED', e.amount ? 'dmg' : 'note'), flash: v.flash + 1, shake: v.shake + 1,
+        log: say(`He goes for ${CAST[e.target].name}.`, null, true),
       };
     case 'miss':
       if (loud) sfx.miss();
-      return { ...v, last: { ...v.last, killer: e.at }, next: { ...v.next, killer: e.next }, pulse: pulse('killer', 'lunge'), floats: float(e.target, 'MISS', 'note') };
+      return {
+        ...v, blind: Math.max(0, v.blind - 1), last: { ...v.last, killer: e.at }, next: { ...v.next, killer: e.next },
+        pulse: pulse('killer', 'lunge'), floats: float(e.target, 'MISS', 'note'), log: say(`He swings at ${CAST[e.target].name} and misses.`),
+      };
     case 'stunned':
       return { ...v, next: { ...v.next, killer: e.next }, pulse: pulse('killer', 'stun') };
     case 'aim':
-      return { ...v, target: e.target, log: { source: null, text: `He turns to ${CAST[e.target].name}.` } };
+      return { ...v, target: e.target, log: say(`He turns to ${CAST[e.target].name}.`) };
     case 'healed':
       return { ...v, hp: { ...v.hp, [e.who]: e.hp }, floats: float(e.who, `+${e.amount}`, 'heal') };
     case 'down':
       if (loud) sfx.down();
-      return { ...v, down: [...v.down, e.who], shake: v.shake + 1, log: { source: null, text: `${CAST[e.who].name} is down.` } };
+      return { ...v, down: [...v.down, e.who], shake: v.shake + 1, log: say(`${CAST[e.who].name} is down.`, null, true) };
     case 'battleEnd':
       if (loud) (e.outcome === 'lost' ? sfx.down : sfx.win)();
-      return { ...v, end: e, log: null };
+      return { ...v, end: e };
     default:
       return v;
   }
@@ -124,6 +143,13 @@ function fill(v: View, id: string, now: number): number {
   const span = v.next[id] - v.last[id];
   if (span <= 0) return 0;
   return Math.max(0, Math.min(1, (now - v.last[id]) / span));
+}
+
+/** Up to four stand in one line; five or six split into a back rank and a front rank. */
+function ranks(party: FighterSnap[]): FighterSnap[][] {
+  if (party.length <= 4) return [party];
+  const front = Math.ceil(party.length / 2);
+  return [party.slice(front), party.slice(0, front)];
 }
 
 export function Battle({ run, events, onDone }: { run: RunState; events: GameEvent[]; onDone: () => void }) {
@@ -194,16 +220,61 @@ export function Battle({ run, events, onDone }: { run: RunState; events: GameEve
   const t = Math.max(0, now);
   const end = view.end;
   const wall = performance.now();
-  const pulsing = (id: string, kind: Pulse['kind']) => view.pulse[id]?.kind === kind && wall - view.pulse[id].wall < PULSE_MS;
+  const pulsing = (id: string, kind: Pulse['kind'], ms = PULSE_MS) => view.pulse[id]?.kind === kind && wall - view.pulse[id].wall < ms;
   const fallen = end?.fallen.map((id) => CAST[id].name) ?? [];
   const lostLine = fallen.length ? `${fallen.join(' and ')} didn't make it.` : 'Everyone made it.';
   const floatsFor = (who: string) => view.floats.filter((x) => x.who === who).map((x) => <span key={x.key} className={`float ${x.cls}`}>{x.text}</span>);
   const left = Math.max(0, Math.ceil((start.lasts - t) / 1000));
   const kfill = end ? 0 : fill(view, 'killer', t);
+  const near = kfill > 0.7;
   const unlit = start.dark && !start.lit;
+  const kdmg = Math.max(0, start.killer.damage - view.weak);
+  const lines = ranks(start.party);
+  const big = lines.length === 1 && start.party.length <= 3;
+
+  const fighter = (p: FighterSnap, i: number) => {
+    const down = view.down.includes(p.id);
+    const hp = view.hp[p.id] ?? 0;
+    const aimed = view.target === p.id && !down && !end;
+    return (
+      <div key={p.id} style={{ ['--i' as string]: i }} className={`fighter${pulsing(p.id, 'lunge') ? ' lunge' : ''}${pulsing(p.id, 'hurt') ? ' hurt' : ''}${down ? ' down' : ''}${aimed ? ' aimed' : ''}`}>
+        {floatsFor(p.id)}
+        <div className="aimslot">
+          {aimed && (
+            <svg className="aim" viewBox="0 0 16 16" aria-label="He goes for this one">
+              <circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+              <path d="M8 0v4M8 12v4M0 8h4M12 8h4" stroke="currentColor" strokeWidth="1.5" />
+            </svg>
+          )}
+        </div>
+        <div className="body">
+          <Face id={p.id} />
+          {pulsing(p.id, 'hurt', 320) && <i className="slashfx" />}
+        </div>
+        <div className="fname">
+          {p.loud && <span className="mark loud" aria-label="Loud"><Glyph k="loud" size={11} /></span>}
+          {CAST[p.id].name.toUpperCase()}
+        </div>
+        <div className="stat">
+          <div className={`bar hp${hp * 2 <= p.maxHp ? ' low' : ''}`}><i style={{ width: `${(hp / p.maxHp) * 100}%` }} /></div>
+          <b>{hp}</b>
+          {p.armor > 0 && <span className="mark guard" aria-label={`Guard ${p.armor}`}><Glyph k="guard" size={11} /></span>}
+        </div>
+        <div className="stat">
+          <div className="pclock"><i style={{ width: `${down || end ? 0 : fill(view, p.id, t) * 100}%` }} /></div>
+          <b className="dmg">{p.damage}</b>
+        </div>
+        <div className="kit">
+          {p.items.map((id, k) => (
+            <span key={k} className={pulsing(`${p.id}:${id}`, 'fire', 600) ? 'fire' : ''}><ItemIcon id={id} /></span>
+          ))}
+        </div>
+      </div>
+    );
+  };
 
   return (
-    <div ref={screenRef} className={`screen battle${unlit ? ' unlit' : ''}${start.dark && start.lit ? ' lit' : ''}`}>
+    <div ref={screenRef} className={`screen battle${unlit ? ' unlit' : ''}${start.dark && start.lit ? ' lit' : ''}${near && !end && now >= 0 ? ' near' : ''}`}>
       <div className="bhead">
         <div className="act">{start.finale ? 'FINALE' : `ATTACK ${start.attack + 1} OF ${f.marks.length}`}</div>
         <div style={{ display: 'flex', gap: 8 }}>
@@ -212,53 +283,59 @@ export function Battle({ run, events, onDone }: { run: RunState; events: GameEve
         </div>
       </div>
       <div className="lasts">
-        <span>{start.finale ? `Sunrise in ${left}s` : `He gives up in ${left}s`}</span>
+        <span>{start.finale ? 'Sunrise in' : 'He gives up in'} <b>{left}s</b></span>
         <div className="lbar"><i style={{ width: `${Math.min(100, (t / start.lasts) * 100)}%` }} /></div>
       </div>
 
       <div className="stage">
+        <Backdrop kind={start.backdrop} dark />
+        <div className="fog" aria-hidden="true"><i /><i /></div>
+
+        <div className="kplate">
+          <div className="krow">
+            <span className="fname">{killer.name.toUpperCase()}</span>
+            <span className="kstatus">
+              {view.burn > 0 && <span className="mark burn" aria-label={`Burning ${view.burn}`}><Glyph k="burn" size={13} />{view.burn}</span>}
+              {view.blind > 0 && <span className="mark blind" aria-label={`Misses ${view.blind}`}><Glyph k="blind" size={13} />{view.blind}</span>}
+              {start.killer.armor > 0 && <span className="mark guard" aria-label={`Guard ${start.killer.armor}`}><Glyph k="guard" size={13} />{start.killer.armor}</span>}
+            </span>
+          </div>
+          <div className="stat">
+            <div className="bar khp"><i style={{ width: `${(view.khp / start.killer.maxHp) * 100}%` }} /></div>
+            <b>{view.khp}</b>
+          </div>
+        </div>
+
         <div className={`foe${pulsing('killer', 'lunge') ? ' lunge' : ''}${pulsing('killer', 'hurt') ? ' hurt' : ''}${pulsing('killer', 'stun') ? ' stun' : ''}${end && end.outcome !== 'lost' ? ' gone' : ''}`}>
-          <div className="fname">{killer.name.toUpperCase()}</div>
-          <div className="bar"><i style={{ width: `${(view.khp / start.killer.maxHp) * 100}%` }} /></div>
           <img className="px" src={art(killer.sprite)} alt={killer.name} />
-          <div className={`kclock${kfill > 0.7 ? ' near' : ''}`}><i style={{ width: `${kfill * 100}%` }} /></div>
           {floatsFor('killer')}
         </div>
 
-        <div className="party">
-          {start.party.map((p) => {
-            const down = view.down.includes(p.id);
-            return (
-              <div key={p.id} className={`fighter${pulsing(p.id, 'lunge') ? ' lunge' : ''}${pulsing(p.id, 'hurt') ? ' hurt' : ''}${down ? ' down' : ''}`}>
-                {floatsFor(p.id)}
-                <div className="aimslot">
-                  {view.target === p.id && !down && !end && (
-                    <svg className="aim" viewBox="0 0 16 16" aria-label="He goes for this one">
-                      <circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-                      <path d="M8 0v4M8 12v4M0 8h4M12 8h4" stroke="currentColor" strokeWidth="1.5" />
-                    </svg>
-                  )}
-                </div>
-                <Face id={p.id} />
-                <div className="bar party"><i style={{ width: `${((view.hp[p.id] ?? 0) / p.maxHp) * 100}%` }} /></div>
-                <div className="pclock"><i style={{ width: `${down || end ? 0 : fill(view, p.id, t) * 100}%` }} /></div>
-                <div className="fname">{CAST[p.id].name.toUpperCase()}</div>
-              </div>
-            );
-          })}
+        <div className={`kclock${near ? ' near' : ''}`}>
+          <span className={`kdmg${view.weak ? ' weak' : ''}`} aria-label={`Each slash takes ${kdmg}`}><Glyph k="hit" size={14} />{kdmg}</span>
+          <div className="kbar"><i style={{ width: `${kfill * 100}%` }} /></div>
         </div>
+
+        <div className={`cast${big ? ' big' : ''}${lines.length > 1 ? ' two' : ''}`}>
+          {lines.map((line, r) => (
+            <div key={r} className={`rank${lines.length > 1 && r === 0 ? ' back' : ''}`}>
+              {line.map((p) => fighter(p, start.party.indexOf(p)))}
+            </div>
+          ))}
+        </div>
+
         {now < 0 && <div className="banner">{start.finale ? 'THE FINAL ACT' : "HE'S HERE"}</div>}
         <div key={view.flash} className={`flash${view.flash ? ' on' : ''}`} />
       </div>
 
       <div className="blog">
-        {now < 0 && start.dark && <span>{start.lit ? 'Someone brought a light.' : "The power's out, and nobody has a light."}</span>}
-        {now >= 0 && view.log && (
-          <span className={view.log.source ? 'trig' : ''}>
-            {view.log.source && ITEMS[view.log.source] && <ItemIcon id={view.log.source} />}
-            {view.log.source ? `${sourceName(view.log.source)}: ` : ''}{view.log.text}
-          </span>
-        )}
+        {now < 0 && start.dark && <div className="ln">{start.lit ? 'Someone brought a light.' : "The power's out, and nobody has a light."}</div>}
+        {now >= 0 && view.log.map((l, k) => (
+          <div key={l.key} className={`ln${k === view.log.length - 1 ? ' new' : ''}${l.bad ? ' bad' : ''}${l.source ? ' src' : ''}`}>
+            {l.source && ITEMS[l.source] && <ItemIcon id={l.source} />}
+            <span>{l.source ? `${sourceName(l.source)}: ` : ''}{l.text}</span>
+          </div>
+        ))}
       </div>
 
       {card && end && (

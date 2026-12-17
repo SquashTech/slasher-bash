@@ -167,7 +167,10 @@ export type Preview =
   | { ok: true; label: string; cost: number; timeBefore: number; timeAfter: number; attackAfter: boolean; loses: string[] }
   | { ok: false; reason: string; full?: boolean };
 
-export interface FighterSnap { id: string; hp: number; maxHp: number; interval: number; next: number }
+export interface FighterSnap {
+  id: string; hp: number; maxHp: number; interval: number; next: number;
+  damage: number; armor: number; loud: boolean; items: string[];
+}
 
 export type GameEvent =
   | { t: 'traveled'; to: string }
@@ -180,8 +183,8 @@ export type GameEvent =
   | { t: 'used'; who: string; item: string; healed: number }
   | { t: 'left'; spot: string; text: string }
   | { t: 'actBreak'; act: number }
-  | { t: 'battleStart'; at: number; attack: number; finale: boolean; dark: boolean; lit: boolean;
-      killer: { id: string; hp: number; maxHp: number; interval: number; next: number; armor: number };
+  | { t: 'battleStart'; at: number; attack: number; finale: boolean; dark: boolean; lit: boolean; backdrop: Backdrop;
+      killer: { id: string; hp: number; maxHp: number; interval: number; next: number; armor: number; damage: number };
       party: FighterSnap[]; target: string; lasts: number }
   | { t: 'trigger'; at: number; who: string; source: string; effect: Effect }
   | { t: 'burn'; at: number; amount: number; killerHp: number }

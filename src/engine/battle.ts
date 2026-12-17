@@ -53,6 +53,7 @@ export function swingOf(m: Member, dark: boolean): { damage: number; interval: n
 export function fight(state: RunState, killer: KillerDef, events: GameEvent[]): void {
   const spec = killer.attacks[state.act];
   const lead = FILMS[state.film].lead;
+  const backdrop = FILMS[state.film].acts[state.act].places.find((p) => p.id === state.place)?.backdrop ?? 'woods';
   const party = state.cast.filter((m) => m.alive);
   const lit = isLit(party);
   const dark = spec.dark && !lit;
@@ -78,9 +79,12 @@ export function fight(state: RunState, killer: KillerDef, events: GameEvent[]): 
   };
 
   events.push({
-    t: 'battleStart', at: 0, attack: state.act, finale: spec.finale, dark: spec.dark, lit,
-    killer: { id: killer.id, hp: spec.hp, maxHp: spec.hp, interval: spec.interval, next: foe.next, armor: spec.armor },
-    party: fighters.map((x) => ({ id: x.m.id, hp: x.m.hp, maxHp: x.m.maxHp, interval: x.interval, next: x.next })),
+    t: 'battleStart', at: 0, attack: state.act, finale: spec.finale, dark: spec.dark, lit, backdrop,
+    killer: { id: killer.id, hp: spec.hp, maxHp: spec.hp, interval: spec.interval, next: foe.next, armor: spec.armor, damage: spec.damage },
+    party: fighters.map((x) => ({
+      id: x.m.id, hp: x.m.hp, maxHp: x.m.maxHp, interval: x.interval, next: x.next,
+      damage: x.damage, armor: x.armor, loud: x.taunt, items: [...x.m.items],
+    })),
     target: aim().m.id,
     lasts: spec.lasts,
   });
