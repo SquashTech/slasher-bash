@@ -1,34 +1,37 @@
-import type { SkillDef } from '../engine/types';
+import type { Effect, Hook, SkillDef, Trigger } from '../engine/types';
+
+const on = (t: Trigger, effect: Effect): Hook => ({ on: t, effect });
+const skill = (id: string, name: string, ...hooks: Hook[]): SkillDef => ({ id, name, hooks });
 
 export const SKILLS: Record<string, SkillDef> = Object.fromEntries(
-  ([
-    // Each friend's own
-    { id: 'final_girl', name: 'Second wind', hooks: [{ on: 'lowHealth', effect: { kind: 'heal', amount: 4 } }] },
-    { id: 'tackle', name: 'Tackle', hooks: [{ on: 'hit', effect: { kind: 'stunKiller', ms: 500 } }] },
-    { id: 'haymaker', name: 'Haymaker', hooks: [{ on: 'battleStart', effect: { kind: 'damageKiller', amount: 3 } }] },
-    { id: 'linebacker', name: 'Linebacker', hooks: [{ on: 'carried', effect: { kind: 'taunt' } }] },
-    { id: 'hits_back', name: 'Hits back', hooks: [{ on: 'hurt', effect: { kind: 'damageKiller', amount: 1 } }] },
-    { id: 'nosy', name: 'Nosy', hooks: [{ on: 'prep', effect: { kind: 'searchDraws', amount: 1 } }] },
-    { id: 'rigged', name: 'Rigged it', hooks: [{ on: 'battleStart', effect: { kind: 'blindKiller', swings: 1 } }] },
-    { id: 'skater', name: 'On wheels', hooks: [{ on: 'carried', effect: { kind: 'tempo', amount: 20 } }] },
-    { id: 'camp_medic', name: 'Camp medic', hooks: [{ on: 'hit', effect: { kind: 'healAlly', amount: 1 } }] },
-    { id: 'lifeguard', name: 'Lifeguard', hooks: [{ on: 'battleStart', effect: { kind: 'healAlly', amount: 4 } }] },
-    { id: 'map_nerd', name: 'Read the map', hooks: [{ on: 'prep', effect: { kind: 'cheaper', action: 'travel', amount: 1 } }, { on: 'prep', effect: { kind: 'cheaper', action: 'search', amount: 1 } }] },
-    { id: 'mellow', name: 'Mellow', hooks: [{ on: 'battleStart', effect: { kind: 'weakenKiller', amount: 1 } }] },
+  [
+    // Each character's own
+    skill('final_girl', 'Second wind', on('lowHealth', { kind: 'heal', amount: 4 })),
+    skill('tackle', 'Tackle', on('act', { kind: 'stagger', amount: 1 })),
+    skill('haymaker', 'Haymaker', on('fightStart', { kind: 'hit', amount: 3 })),
+    skill('linebacker', 'Linebacker', on('passive', { kind: 'loud' })),
+    skill('hits_back', 'Hits back', on('hurt', { kind: 'hit', amount: 2 })),
+    skill('nosy', 'Nosy', on('prep', { kind: 'searchDraws', amount: 1 })),
+    skill('rigged', 'Rigged it', on('fightStart', { kind: 'blind', amount: 1 })),
+    skill('skater', 'On wheels', on('passive', { kind: 'alert' })),
+    skill('camp_medic', 'Camp medic', on('act', { kind: 'patch', amount: 1 })),
+    skill('lifeguard', 'Lifeguard', on('roundStart', { kind: 'patch', amount: 2 })),
+    skill('map_nerd', 'Read the map', on('prep', { kind: 'cheaper', action: 'travel', amount: 1 }), on('prep', { kind: 'cheaper', action: 'search', amount: 1 })),
+    skill('mellow', 'Mellow', on('fightStart', { kind: 'weaken', amount: 1 })),
     // Found in picks
-    { id: 'quick_hands', name: 'Quick hands', hooks: [{ on: 'prep', effect: { kind: 'cheaper', action: 'search', amount: 1 } }] },
-    { id: 'shortcut', name: 'Knows a shortcut', hooks: [{ on: 'prep', effect: { kind: 'cheaper', action: 'travel', amount: 1 } }] },
-    { id: 'smooth_talker', name: 'Smooth talker', hooks: [{ on: 'prep', effect: { kind: 'cheaper', action: 'recruit', amount: 2 } }] },
-    { id: 'scrapper', name: 'Scrapper', hooks: [{ on: 'carried', effect: { kind: 'addDamage', amount: 1 } }] },
-    { id: 'light_sleeper', name: 'Light sleeper', hooks: [{ on: 'carried', effect: { kind: 'alert' } }] },
-    { id: 'night_eyes', name: 'Night eyes', hooks: [{ on: 'carried', effect: { kind: 'light' } }] },
-    { id: 'thick_skin', name: 'Thick skin', hooks: [{ on: 'carried', effect: { kind: 'armor', amount: 1 } }] },
-    { id: 'trash_talk', name: 'Trash talk', hooks: [{ on: 'carried', effect: { kind: 'taunt' } }] },
-    { id: 'good_arm', name: 'Good arm', hooks: [{ on: 'battleStart', effect: { kind: 'damageKiller', amount: 2 } }] },
-    { id: 'firebug', name: 'Firebug', hooks: [{ on: 'hit', effect: { kind: 'burnKiller', amount: 1 } }] },
-    { id: 'buddy_system', name: 'Buddy system', hooks: [{ on: 'battleStart', effect: { kind: 'healAlly', amount: 2 } }] },
-    { id: 'tough_it_out', name: 'Tough it out', hooks: [{ on: 'lowHealth', effect: { kind: 'heal', amount: 3 } }] },
-    { id: 'track_star', name: 'Track star', hooks: [{ on: 'carried', effect: { kind: 'tempo', amount: 10 } }] },
-    { id: 'stare_down', name: 'Stare him down', hooks: [{ on: 'battleStart', effect: { kind: 'weakenKiller', amount: 1 } }] },
-  ] as SkillDef[]).map((s) => [s.id, s]),
+    skill('quick_hands', 'Quick hands', on('prep', { kind: 'cheaper', action: 'search', amount: 1 })),
+    skill('shortcut', 'Knows a shortcut', on('prep', { kind: 'cheaper', action: 'travel', amount: 1 })),
+    skill('smooth_talker', 'Smooth talker', on('prep', { kind: 'cheaper', action: 'recruit', amount: 2 })),
+    skill('scrapper', 'Scrapper', on('passive', { kind: 'strong', amount: 1 })),
+    skill('light_sleeper', 'Light sleeper', on('passive', { kind: 'alert' })),
+    skill('night_eyes', 'Night eyes', on('passive', { kind: 'light' })),
+    skill('thick_skin', 'Thick skin', on('passive', { kind: 'guard', amount: 1 })),
+    skill('trash_talk', 'Trash talk', on('passive', { kind: 'loud' })),
+    skill('good_arm', 'Good arm', on('fightStart', { kind: 'hit', amount: 3 })),
+    skill('firebug', 'Firebug', on('act', { kind: 'burn', amount: 1 })),
+    skill('buddy_system', 'Buddy system', on('roundStart', { kind: 'patch', amount: 1 })),
+    skill('tough_it_out', 'Tough it out', on('lowHealth', { kind: 'heal', amount: 3 })),
+    skill('track_star', 'Track star', on('passive', { kind: 'strong', amount: 1 })),
+    skill('stare_down', 'Stare him down', on('fightStart', { kind: 'weaken', amount: 1 })),
+  ].map((s) => [s.id, s]),
 );

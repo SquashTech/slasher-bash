@@ -1,9 +1,9 @@
 import { CAST } from '../data/cast';
 import { FILMS } from '../data/films';
-import { ITEMS } from '../data/items';
+import { CARDS } from '../data/items';
 import { KILLERS } from '../data/killers';
 import { SKILLS } from '../data/skills';
-import { fight, sourcesOf } from './battle';
+import { aim, checkPlays, endFight, resolveRound, startFight } from './battle';
 import { Rng } from './rng';
 import type { ActDef, Command, Draw, Effect, FilmDef, GameEvent, Member, Offer, PlaceDef, Preview, RunState, SpotDef, Tag } from './types';
 
@@ -26,11 +26,11 @@ export function spotDef(state: RunState, id: string): SpotDef | undefined {
 
 export function newMember(characterId: string): Member {
   const c = CAST[characterId];
-  return { id: c.id, hp: c.hp, maxHp: c.hp, items: [], skills: [c.skill], alive: true };
+  return { id: c.id, hp: c.hp, maxHp: c.hp, skills: [c.skill], alive: true };
 }
 
 export function drawPool(d: Draw): string[] {
-  return Object.values(ITEMS).filter((i) => i.tier === d.tier && i.tags.some((g) => d.tags.includes(g))).map((i) => i.id);
+  return Object.values(CARDS).filter((c) => c.tier === d.tier && c.tags.some((g) => d.tags.includes(g))).map((c) => c.id);
 }
 
 /** Skills a pick can offer: everything that isn't someone's own. */
@@ -54,13 +54,14 @@ export function newRun(filmId: string, seed: number): RunState {
   for (const a of f.acts) {
     for (const p of a.places) {
       for (const s of p.spots) {
-        spots[s.id] = { done: s.kind === 'item', gone: false, floor: s.kind === 'item' ? [s.item] : [] };
+        spots[s.id] = { done: false, gone: false };
         if (s.kind === 'friend') spots[s.id].character = friends.shift();
         if (s.kind === 'pick') {
           const o = s.offers;
+          const cards = (d: Draw, n: number) => choose(rng, drawPool(d), n).map((card): Offer => ({ card }));
           spots[s.id].offers = 'fixed' in o ? o.fixed
-            : 'items' in o ? choose(rng, drawPool(o.items), o.count).map((item): Offer => ({ item }))
-            : choose(rng, skillPool(), o.skills).map((skill): Offer => ({ skill }));
+            : 'cards' in o ? cards(o.cards, o.count)
+            : [...cards(o.mixed, o.count), ...choose(rng, skillPool(), o.skills).map((skill): Offer => ({ skill }))];
         }
       }
     }
@@ -72,7 +73,12 @@ export function newRun(filmId: string, seed: number): RunState {
     act: 0,
     place: f.acts[0].start,
     cast: [newMember(f.lead)],
+    deck: [...f.deck],
+    killerHp: KILLERS[f.killer].hp,
+    traps: [],
+    dawnSooner: 0,
     spots,
+    fight: null,
     outcome: 'playing',
   };
 }
@@ -81,9 +87,13 @@ export function member(state: RunState, id: string): Member | undefined {
   return state.cast.find((m) => m.id === id && m.alive);
 }
 
+export function friends(state: RunState): Member[] {
+  return state.cast.filter((m) => m.alive && m.id !== film(state).lead);
+}
+
 export function isLive(state: RunState, s: SpotDef): boolean {
   const st = state.spots[s.id];
-  return !st.gone && (st.floor.length > 0 || !st.done);
+  return !st.gone && !st.done;
 }
 
 /** Prep effects from every skill in the cast: everyone moves together, so they help everyone. */
@@ -112,10 +122,6 @@ export function travelCost(state: RunState, p: PlaceDef): number {
   return cut(state, 'travel', p.travel);
 }
 
-export function hasRoom(state: RunState, m: Member): boolean {
-  return m.items.length < film(state).slots;
-}
-
 export function clock(minutes: number): string {
   const m = Math.max(0, minutes);
   return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
@@ -139,21 +145,19 @@ export function placeLeads(state: RunState, p: PlaceDef): Leads {
   let skill = false;
   for (const s of p.spots) {
     if (!isLive(state, s)) continue;
-    const st = state.spots[s.id];
-    for (const i of st.floor) add(ITEMS[i].tags, 2);
-    if (st.done) continue;
+    if (s.kind === 'item') add(CARDS[s.item].tags, 2);
     if (s.kind === 'friend') friend = true;
     if (s.kind === 'search') {
       const total = s.loot.reduce((n, l) => n + l.weight, 0);
       for (const l of s.loot) {
-        if (typeof l.item === 'string') add(ITEMS[l.item].tags, (2 * l.weight) / total);
+        if (typeof l.item === 'string') add(CARDS[l.item].tags, (2 * l.weight) / total);
         else if (l.item) add(l.item.tags, (2 * l.weight) / total);
       }
     }
     if (s.kind === 'pick') {
       for (const o of offersAt(state, s)) {
         if ('skill' in o) skill = true;
-        else add(ITEMS[o.item].tags, 2 / 3);
+        else add(CARDS[o.card].tags, 2 / 3);
       }
     }
   }
@@ -173,15 +177,23 @@ const lower = (s: string) => s.toLowerCase();
 
 interface Plan { label: string; cost: number }
 
-function needsHands(state: RunState, m: Member, drop: number | undefined): string | null {
-  if (hasRoom(state, m)) return null;
-  if (drop === undefined || !m.items[drop]) return 'HANDS_FULL';
+/** Why a friend can't learn this skill, or null. */
+export function cantLearn(state: RunState, who: string, skill: string): string | null {
+  const m = member(state, who);
+  if (!m || m.id === film(state).lead) return 'Only a friend can learn that.';
+  if (m.skills.includes(skill)) return `${CAST[m.id].name} already knows that.`;
+  if (m.skills.length >= film(state).skillCap) return `${CAST[m.id].name} can't learn any more.`;
   return null;
+}
+
+function healUse(card: string): Effect | undefined {
+  return CARDS[card].hooks.find((h) => h.on === 'use')?.effect;
 }
 
 function plan(state: RunState, cmd: Command): Plan | string {
   const f = film(state);
   const c = f.costs;
+  if (cmd.t === 'commit') return 'There is no fight.';
   switch (cmd.t) {
     case 'wait':
       return { label: 'Wait for him', cost: state.time - f.marks[state.act] };
@@ -191,60 +203,44 @@ function plan(state: RunState, cmd: Command): Plan | string {
       if (!p) return "Can't get there.";
       return { label: `Go to ${p.name}`, cost: travelCost(state, p) };
     }
-    default:
-      break;
-  }
-  const m = member(state, cmd.who);
-  if (!m) return 'They are gone.';
-  const name = CAST[m.id].name;
-  switch (cmd.t) {
+    case 'use': {
+      const card = state.deck[cmd.card];
+      const e = card && healUse(card);
+      if (!e) return "That can't be used now.";
+      const hurt = e.kind === 'healAll' ? state.cast.some((m) => m.alive && m.hp < m.maxHp) : (member(state, f.lead)!.hp < member(state, f.lead)!.maxHp);
+      if (!hurt) return e.kind === 'healAll' ? "Nobody's hurt." : `${CAST[f.lead].name} isn't hurt.`;
+      return { label: `Use the ${lower(CARDS[card].name)}`, cost: c.use };
+    }
     case 'interact': {
       const s = place(state).spots.find((x) => x.id === cmd.spot);
       if (!s || !isLive(state, s)) return 'Nothing left there.';
-      const st = state.spots[s.id];
-      if (st.floor.length) {
-        const full = needsHands(state, m, cmd.drop);
-        if (full) return full;
-        const drop = cmd.drop !== undefined && !hasRoom(state, m) ? `, leaving the ${lower(ITEMS[m.items[cmd.drop]].name)}` : '';
-        return { label: `${name} takes the ${lower(ITEMS[st.floor[0]].name)}${drop}`, cost: c.take };
-      }
       switch (s.kind) {
+        case 'item':
+          return { label: `Take the ${lower(CARDS[s.item].name)}`, cost: c.take };
         case 'search':
           return { label: `Search the ${lower(s.name)}`, cost: cut(state, 'search', c.search) };
         case 'friend':
           return { label: `Talk ${CAST[friendAt(state, s)].name} into sticking together`, cost: cut(state, 'recruit', c.recruit) };
+        case 'setup':
+          return { label: s.verb, cost: c.setup };
+        case 'trash': {
+          if (cmd.option === undefined) return 'PICK';
+          const card = state.deck[cmd.option];
+          if (!card) return 'PICK';
+          if (state.deck.length <= 5) return 'Keep at least five cards.';
+          return { label: `Throw out the ${lower(CARDS[card].name)}`, cost: c.trash };
+        }
         case 'pick': {
           const o = cmd.option === undefined ? undefined : offersAt(state, s)[cmd.option];
           if (!o) return 'PICK';
-          if ('skill' in o) {
-            if (m.skills.includes(o.skill)) return `${name} already knows that.`;
-            if (m.skills.length >= f.skillCap) return `${name} can't learn any more.`;
-            return { label: `${name} learns ${SKILLS[o.skill].name}`, cost: c.pick };
-          }
-          const full = needsHands(state, m, cmd.drop);
-          if (full) return full;
-          const drop = cmd.drop !== undefined && !hasRoom(state, m) ? `, leaving the ${lower(ITEMS[m.items[cmd.drop]].name)}` : '';
-          return { label: `${name} takes the ${lower(ITEMS[o.item].name)}${drop}`, cost: c.pick };
+          if ('card' in o) return { label: `Take the ${lower(CARDS[o.card].name)}`, cost: c.pick };
+          if (!friends(state).length) return 'Nobody to teach it to yet.';
+          if (!cmd.who) return 'WHO';
+          const why = cantLearn(state, cmd.who, o.skill);
+          if (why) return why;
+          return { label: `${CAST[cmd.who].name} learns ${SKILLS[o.skill].name}`, cost: c.pick };
         }
-        default:
-          return 'Nothing left there.';
       }
-    }
-    case 'hand': {
-      const item = m.items[cmd.slot];
-      const to = member(state, cmd.to);
-      if (!item || !to || to.id === m.id) return 'Nothing to hand over.';
-      if (!hasRoom(state, to) && (cmd.swap === undefined || !to.items[cmd.swap])) return 'HANDS_FULL';
-      return { label: `Hand it to ${CAST[to.id].name}`, cost: 0 };
-    }
-    case 'use': {
-      const item = m.items[cmd.slot];
-      if (!item) return 'Nothing there.';
-      const uses = ITEMS[item].hooks.filter((h) => h.on === 'use');
-      if (!uses.length) return "That can't be used.";
-      const all = uses.some((h) => h.effect.kind === 'healParty');
-      if (all ? state.cast.every((x) => !x.alive || x.hp >= x.maxHp) : m.hp >= m.maxHp) return all ? "Nobody's hurt." : `${name} isn't hurt.`;
-      return { label: `${name} uses the ${lower(ITEMS[item].name)}`, cost: c.use };
     }
   }
 }
@@ -263,9 +259,15 @@ function leaving(state: RunState, after: number, except?: string): SpotDef[] {
 
 export function preview(state: RunState, cmd: Command): Preview {
   if (state.outcome !== 'playing') return { ok: false, reason: 'The film is over.' };
+  if (state.fight) {
+    if (cmd.t !== 'commit') return { ok: false, reason: "He's here." };
+    const why = checkPlays(state, cmd.plays);
+    if (why) return { ok: false, reason: why };
+    return { ok: true, label: 'Commit', cost: 0, timeBefore: state.time, timeAfter: state.time, attackAfter: false, loses: [] };
+  }
   const p = plan(state, cmd);
-  if (p === 'HANDS_FULL') return { ok: false, reason: 'Hands full.', full: true };
-  if (p === 'PICK') return { ok: false, reason: 'Pick one.' };
+  if (p === 'PICK') return { ok: false, reason: 'Pick one.', pick: true };
+  if (p === 'WHO') return { ok: false, reason: 'Who learns it?', who: true };
   if (typeof p === 'string') return { ok: false, reason: p };
   if (p.cost > state.time) return { ok: false, reason: 'The tape runs out first.' };
   const after = state.time - p.cost;
@@ -283,37 +285,17 @@ export function preview(state: RunState, cmd: Command): Preview {
 
 /** Who he'll go for first, given the cast as it stands. */
 export function aimAt(state: RunState): string {
-  const alive = state.cast.filter((m) => m.alive);
-  const taunts = alive.filter((m) => sourcesOf(m).some((x) => x.hook.on === 'carried' && x.hook.effect.kind === 'taunt'));
-  const pool = taunts.length ? taunts : alive;
-  let t = pool[0];
-  for (const m of pool) if (m.hp <= t.hp) t = m;
-  return t.id;
+  return aim(state);
 }
 
 function clone(state: RunState): RunState {
   return JSON.parse(JSON.stringify(state)) as RunState;
 }
 
-/** A find goes to the finder, else whoever has a free hand, else it stays at the spot. */
-function stow(state: RunState, finder: Member, item: string, spot: string): string | null {
-  const to = hasRoom(state, finder) ? finder : state.cast.find((m) => m.alive && hasRoom(state, m));
-  if (to) {
-    to.items.push(item);
-    return to.id;
-  }
-  state.spots[spot].floor.push(item);
-  return null;
-}
-
-function give(state: RunState, m: Member, item: string, drop: number | undefined, spot: string): string | null {
-  let dropped: string | null = null;
-  if (!hasRoom(state, m) && drop !== undefined) {
-    [dropped] = m.items.splice(drop, 1);
-    state.spots[spot].floor.push(dropped);
-  }
-  m.items.push(item);
-  return dropped;
+function heal(m: Member, amount: number): number {
+  const before = m.hp;
+  m.hp = Math.min(m.maxHp, m.hp + amount);
+  return m.hp - before;
 }
 
 export function apply(input: RunState, cmd: Command): { state: RunState; events: GameEvent[] } {
@@ -324,72 +306,83 @@ export function apply(input: RunState, cmd: Command): { state: RunState; events:
   const rng = new Rng(state.rng);
   const events: GameEvent[] = [];
 
+  if (cmd.t === 'commit') {
+    const end = resolveRound(state, cmd.plays, rng, events);
+    if (end) {
+      endFight(state, end);
+      if (state.outcome === 'playing') {
+        state.act += 1;
+        state.place = act(state).start;
+        events.push({ t: 'actBreak', act: state.act });
+      }
+    }
+    state.rng = rng.state;
+    return { state, events };
+  }
+
   switch (cmd.t) {
     case 'travel':
       state.place = cmd.to;
       events.push({ t: 'traveled', to: cmd.to });
       break;
+    case 'use': {
+      const card = state.deck[cmd.card];
+      const e = healUse(card)!;
+      let healed = 0;
+      if (e.kind === 'healAll') for (const m of state.cast) { if (m.alive) healed += heal(m, e.amount); }
+      else if (e.kind === 'heal') healed = heal(member(state, f.lead)!, e.amount);
+      if (CARDS[card].once) state.deck.splice(cmd.card, 1);
+      events.push({ t: 'used', card, healed });
+      break;
+    }
     case 'interact': {
-      const m = member(state, cmd.who)!;
       const s = spotDef(state, cmd.spot)!;
       const st = state.spots[s.id];
-      if (st.floor.length) {
-        const item = st.floor.shift()!;
-        const dropped = give(state, m, item, cmd.drop, s.id);
-        events.push({ t: 'took', who: m.id, spot: s.id, item, dropped });
-      } else if (s.kind === 'search') {
-        st.done = true;
-        let best: string | null = null;
-        for (let i = 0; i < searchDraws(state); i++) {
-          const entry = rng.weighted(s.loot).item;
-          const drawn = entry === null || typeof entry === 'string' ? entry : choose(rng, drawPool(entry), 1)[0] ?? null;
-          if (drawn && (!best || ITEMS[drawn].tier > ITEMS[best].tier)) best = drawn;
+      st.done = true;
+      switch (s.kind) {
+        case 'item':
+          state.deck.push(s.item);
+          events.push({ t: 'took', spot: s.id, card: s.item });
+          break;
+        case 'search': {
+          let best: string | null = null;
+          for (let i = 0; i < searchDraws(state); i++) {
+            const entry = rng.weighted(s.loot).item;
+            const drawn = entry === null || typeof entry === 'string' ? entry : choose(rng, drawPool(entry), 1)[0] ?? null;
+            if (drawn && (!best || CARDS[drawn].tier > CARDS[best].tier)) best = drawn;
+          }
+          if (best) state.deck.push(best);
+          events.push({ t: 'searched', spot: s.id, card: best });
+          break;
         }
-        const to = best ? stow(state, m, best, s.id) : null;
-        events.push({ t: 'searched', who: m.id, spot: s.id, item: best, to });
-      } else if (s.kind === 'friend') {
-        st.done = true;
-        const friend = friendAt(state, s);
-        state.cast.push(newMember(friend));
-        events.push({ t: 'recruited', friend });
-      } else if (s.kind === 'pick') {
-        st.done = true;
-        const o = offersAt(state, s)[cmd.option!];
-        if ('skill' in o) {
-          m.skills.push(o.skill);
-          events.push({ t: 'learned', who: m.id, skill: o.skill });
-        } else {
-          const dropped = give(state, m, o.item, cmd.drop, s.id);
-          events.push({ t: 'took', who: m.id, spot: s.id, item: o.item, dropped });
+        case 'friend': {
+          const friend = friendAt(state, s);
+          state.cast.push(newMember(friend));
+          events.push({ t: 'recruited', friend });
+          break;
+        }
+        case 'pick': {
+          const o = offersAt(state, s)[cmd.option!];
+          if ('card' in o) {
+            state.deck.push(o.card);
+            events.push({ t: 'took', spot: s.id, card: o.card });
+          } else {
+            member(state, cmd.who!)!.skills.push(o.skill);
+            events.push({ t: 'learned', who: cmd.who!, skill: o.skill });
+          }
+          break;
+        }
+        case 'setup':
+          if ('trap' in s.setup) state.traps.push(...s.setup.trap);
+          else state.dawnSooner += s.setup.dawn;
+          events.push({ t: 'set', spot: s.id });
+          break;
+        case 'trash': {
+          const [card] = state.deck.splice(cmd.option!, 1);
+          events.push({ t: 'trashed', card });
+          break;
         }
       }
-      break;
-    }
-    case 'hand': {
-      const m = member(state, cmd.who)!;
-      const to = member(state, cmd.to)!;
-      const [item] = m.items.splice(cmd.slot, 1);
-      let back: string | null = null;
-      if (!hasRoom(state, to)) {
-        [back] = to.items.splice(cmd.swap!, 1);
-        m.items.push(back);
-      }
-      to.items.push(item);
-      events.push({ t: 'handed', who: m.id, to: to.id, item, back });
-      break;
-    }
-    case 'use': {
-      const m = member(state, cmd.who)!;
-      const item = m.items[cmd.slot];
-      const before = m.hp;
-      for (const h of ITEMS[item].hooks) {
-        if (h.on !== 'use') continue;
-        const e = h.effect;
-        if (e.kind === 'heal') m.hp = Math.min(m.maxHp, m.hp + e.amount);
-        if (e.kind === 'healParty') for (const x of state.cast) if (x.alive) x.hp = Math.min(x.maxHp, x.hp + e.amount);
-      }
-      if (ITEMS[item].hooks.some((h) => h.on === 'use' && h.consume)) m.items.splice(cmd.slot, 1);
-      events.push({ t: 'used', who: m.id, item, healed: m.hp - before });
       break;
     }
     case 'wait':
@@ -405,13 +398,7 @@ export function apply(input: RunState, cmd: Command): { state: RunState; events:
     events.push({ t: 'spent', before: pv.timeBefore, after: pv.timeAfter });
   }
 
-  while (state.outcome === 'playing' && state.act < f.marks.length && state.time <= f.marks[state.act]) {
-    fight(state, KILLERS[f.killer], events);
-    if (state.outcome !== 'playing') break;
-    state.act += 1;
-    state.place = act(state).start;
-    events.push({ t: 'actBreak', act: state.act });
-  }
+  if (state.act < f.marks.length && state.time <= f.marks[state.act]) startFight(state, rng, events);
 
   state.rng = rng.state;
   return { state, events };

@@ -1,13 +1,13 @@
 import { strict as assert } from 'assert';
 import { CAST } from '../src/data/cast';
 import { FILMS } from '../src/data/films';
-import { ITEMS } from '../src/data/items';
+import { CARDS } from '../src/data/items';
 import { KILLERS } from '../src/data/killers';
 import { SKILLS } from '../src/data/skills';
-import { swingOf } from '../src/engine/battle';
-import { act, apply, drawPool, friendAt, isLive, newRun, offersAt, place, placeLeads, preview, skillPool, spotDef } from '../src/engine/run';
+import { BEATS, ENERGY, HAND, beatsOf, readyAt } from '../src/engine/battle';
+import { act, apply, drawPool, friendAt, friends, isLive, newMember, newRun, offersAt, place, placeLeads, preview, skillPool, spotDef } from '../src/engine/run';
 import { Rng } from '../src/engine/rng';
-import type { Command, GameEvent, RunState } from '../src/engine/types';
+import type { Command, GameEvent, Play, RunState } from '../src/engine/types';
 
 let failed = 0;
 function test(name: string, fn: () => void): void {
@@ -22,6 +22,13 @@ function test(name: string, fn: () => void): void {
 
 const FILM = 'camp_bloodlake';
 
+/** Waits for the first attack and returns the run with the fight laid out. */
+function fightOf(s: RunState): RunState {
+  const r = apply(s, { t: 'wait' });
+  assert.ok(r.state.fight, 'a fight starts');
+  return r.state;
+}
+
 test('every film marks one attack per act and ends on a finale at the credits', () => {
   for (const f of Object.values(FILMS)) {
     const k = KILLERS[f.killer];
@@ -29,6 +36,7 @@ test('every film marks one attack per act and ends on a finale at the credits', 
     assert.equal(f.acts.length, f.marks.length, f.id);
     assert.equal(f.marks[f.marks.length - 1], 0, f.id);
     assert.ok(k.attacks[k.attacks.length - 1].finale, f.id);
+    assert.ok(k.attacks.slice(0, -1).every((a) => !a.finale), f.id);
   }
 });
 
@@ -36,6 +44,8 @@ test('everything a film names exists, and spot ids are unique', () => {
   for (const c of Object.values(CAST)) assert.ok(SKILLS[c.skill], c.id);
   for (const f of Object.values(FILMS)) {
     assert.ok(CAST[f.lead]);
+    for (const id of f.deck) assert.ok(CARDS[id], id);
+    assert.ok(f.deck.length >= HAND, 'a full first hand');
     for (const id of f.friends) assert.ok(CAST[id] && id !== f.lead, id);
     const seats = f.acts.flatMap((a) => a.places.flatMap((p) => p.spots)).filter((s) => s.kind === 'friend').length;
     assert.ok(f.friends.length >= seats, 'enough friends for every friend spot');
@@ -46,23 +56,33 @@ test('everything a film names exists, and spot ids are unique', () => {
         for (const s of p.spots) {
           assert.ok(!ids.has(s.id), s.id);
           ids.add(s.id);
-          if (s.kind === 'item') assert.ok(ITEMS[s.item], s.id);
+          if (s.kind === 'item') assert.ok(CARDS[s.item], s.id);
           if (s.kind === 'search') {
             for (const l of s.loot) {
-              if (typeof l.item === 'string') assert.ok(ITEMS[l.item], l.item);
+              if (typeof l.item === 'string') assert.ok(CARDS[l.item], l.item);
               else if (l.item) assert.ok(drawPool(l.item).length > 0, `${s.id} draws from an empty pool`);
             }
           }
           if (s.kind === 'pick') {
             const o = s.offers;
-            if ('fixed' in o) for (const x of o.fixed) assert.ok('skill' in x ? SKILLS[x.skill] : ITEMS[x.item], s.id);
-            else if ('items' in o) assert.ok(drawPool(o.items).length >= o.count, `${s.id} has fewer than ${o.count} to offer`);
-            else assert.ok(skillPool().length >= o.skills, s.id);
+            if ('fixed' in o) for (const x of o.fixed) assert.ok('skill' in x ? SKILLS[x.skill] : CARDS[x.card], s.id);
+            else if ('cards' in o) assert.ok(drawPool(o.cards).length >= o.count, `${s.id} has fewer than ${o.count} to offer`);
+            else assert.ok(drawPool(o.mixed).length >= o.count && skillPool().length >= o.skills, s.id);
           }
         }
       }
     }
   }
+});
+
+test('every card lands inside the strip and costs what a round can pay', () => {
+  for (const c of Object.values(CARDS)) {
+    assert.ok(c.speed >= 1 && c.speed <= BEATS, c.id);
+    assert.ok(c.cost >= 0 && c.cost <= ENERGY, c.id);
+    assert.ok(c.hooks.some((h) => h.on === 'play'), `${c.id} does something when played`);
+  }
+  for (const k of Object.values(KILLERS)) for (const a of k.attacks) for (const r of a.rounds) for (const m of r) assert.ok(m.beat >= 1 && m.beat <= BEATS);
+  for (const c of Object.values(CAST)) for (const b of c.beats) assert.ok(b >= 1 && b <= BEATS, c.id);
 });
 
 test('every act offers half again what its stretch of Time can buy', () => {
@@ -72,9 +92,7 @@ test('every act offers half again what its stretch of Time can buy', () => {
       let total = 0;
       for (const p of a.places) {
         if (p.id !== a.start) total += p.travel;
-        for (const s of p.spots) {
-          total += s.kind === 'search' ? f.costs.search : s.kind === 'friend' ? f.costs.recruit : s.kind === 'pick' ? f.costs.pick : f.costs.take;
-        }
+        for (const s of p.spots) total += f.costs[s.kind === 'friend' ? 'recruit' : s.kind === 'item' ? 'take' : s.kind];
       }
       assert.ok(total >= stretch * 1.5, `${a.name}: ${total} for ${stretch}`);
     });
@@ -96,38 +114,50 @@ test('a skill that bends Time helps the whole cast', () => {
   assert.ok(pv.ok && pv.cost === 2);
 });
 
-test('full hands ask what to leave, and the left item waits at the spot', () => {
+test('a find goes straight into her deck', () => {
   const s = newRun(FILM, 1);
-  s.cast[0].items = ['pocket_knife', 'lighter'];
-  const pv = preview(s, { t: 'interact', who: 'nadia', spot: 'stump' });
-  assert.ok(!pv.ok && pv.full);
-  const { state } = apply(s, { t: 'interact', who: 'nadia', spot: 'stump', drop: 0 });
-  assert.deepEqual(state.cast[0].items, ['lighter', 'hatchet']);
-  assert.deepEqual(state.spots.stump.floor, ['pocket_knife']);
+  const { state } = apply(s, { t: 'interact', spot: 'stump' });
+  assert.equal(state.deck.length, s.deck.length + 1);
+  assert.equal(state.deck[state.deck.length - 1], 'hatchet');
 });
 
-test('picking one offer closes the rest', () => {
+test('a pick offers cards and traits; a trait asks which friend learns it', () => {
   let s = newRun(FILM, 1);
   s = apply(s, { t: 'travel', to: 'office' }).state;
-  assert.equal(preview(s, { t: 'interact', who: 'nadia', spot: 'handbook' }).ok, false);
-  const third = offersAt(s, spotDef(s, 'handbook')!)[2];
-  s = apply(s, { t: 'interact', who: 'nadia', spot: 'handbook', option: 2 }).state;
-  assert.ok('skill' in third);
-  assert.deepEqual(s.cast[0].skills, ['final_girl', third.skill]);
-  assert.equal(isLive(s, place(s).spots.find((x) => x.id === 'handbook')!), false);
+  const offers = offersAt(s, spotDef(s, 'handbook')!);
+  assert.ok(offers.some((o) => 'card' in o) && offers.some((o) => 'skill' in o));
+  const t = offers.findIndex((o) => 'skill' in o);
+  assert.equal(preview(s, { t: 'interact', spot: 'handbook', option: t }).ok, false, 'no friend to teach yet');
+  s.cast.push(newMember('rex'));
+  const pv = preview(s, { t: 'interact', spot: 'handbook', option: t });
+  assert.ok(!pv.ok && pv.who);
+  assert.equal(preview(s, { t: 'interact', spot: 'handbook', option: t, who: 'nadia' }).ok, false, 'the lead learns nothing');
+  const after = apply(s, { t: 'interact', spot: 'handbook', option: t, who: 'rex' }).state;
+  assert.equal(after.cast[1].skills.length, 2);
+  assert.equal(isLive(after, spotDef(after, 'handbook')!), false);
 });
 
-test('a character learns two skills at most', () => {
+test('a friend holds two skills at most', () => {
   const s = newRun(FILM, 1);
   s.place = 'office';
-  s.cast[0].skills.push('shortcut');
-  assert.equal(preview(s, { t: 'interact', who: 'nadia', spot: 'handbook', option: 0 }).ok, false);
+  s.cast.push({ ...newMember('rex'), skills: ['tackle', 'shortcut'] });
+  const t = offersAt(s, spotDef(s, 'handbook')!).findIndex((o) => 'skill' in o);
+  assert.equal(preview(s, { t: 'interact', spot: 'handbook', option: t, who: 'rex' }).ok, false);
+});
+
+test('a trash can throws out one card, once', () => {
+  const s = newRun(FILM, 1);
+  assert.ok(!preview(s, { t: 'interact', spot: 'cabin_trash' }).ok);
+  const r = apply(s, { t: 'interact', spot: 'cabin_trash', option: 6 });
+  assert.equal(r.state.deck.length, s.deck.length - 1);
+  assert.ok(!r.state.deck.includes('scream'));
+  assert.equal(preview(r.state, { t: 'interact', spot: 'cabin_trash', option: 0 }).ok, false);
 });
 
 test('a friend who leaves is named in the preview and is gone after', () => {
   let s = newRun(FILM, 1);
   s = apply(s, { t: 'travel', to: 'office' }).state;
-  s = apply(s, { t: 'interact', who: 'nadia', spot: 'handbook', option: 0 }).state;
+  s = apply(s, { t: 'interact', spot: 'lost_found', option: 0 }).state;
   s = apply(s, { t: 'travel', to: 'dock' }).state;
   const who = CAST[friendAt(s, spotDef(s, 'cabin_friend')!)].name;
   const pv = preview(s, { t: 'travel', to: 'shed' });
@@ -137,81 +167,116 @@ test('a friend who leaves is named in the preview and is gone after', () => {
   assert.equal(r.state.spots.cabin_friend.gone, true);
 });
 
-test('an attack ends the act and the next act starts somewhere new', () => {
+test('reaching his mark starts a fight with a hand, energy and his marks laid out', () => {
+  const s = fightOf(newRun(FILM, 1));
+  const f = s.fight!;
+  assert.equal(f.hand.length, HAND);
+  assert.equal(f.energy, ENERGY);
+  assert.ok(f.marks.length > 0 && f.marks.every((m) => m.target === 'nadia'));
+  assert.equal(f.notch, 50);
+  assert.equal(preview(s, { t: 'travel', to: 'dock' }).ok, false, 'no Prep during a fight');
+});
+
+test('a card can only land at its speed or later, inside the strip, within energy', () => {
+  const s = fightOf(newRun(FILM, 1));
+  s.fight!.hand = ['shove', 'scream', 'duck', 'shove', 'shove'];
+  assert.equal(preview(s, { t: 'commit', plays: [{ card: 1, beat: 1 }] }).ok, false, 'scream is not ready on beat 1');
+  assert.ok(preview(s, { t: 'commit', plays: [{ card: 1, beat: 2 }] }).ok);
+  assert.equal(preview(s, { t: 'commit', plays: [{ card: 0, beat: 9 }] }).ok, false);
+  const four: Play[] = [0, 2, 3, 4].map((card) => ({ card, beat: 1 }));
+  assert.equal(preview(s, { t: 'commit', plays: four }).ok, false, 'four cards cost more than three energy');
+  assert.equal(preview(s, { t: 'commit', plays: [{ card: 0, beat: 1 }, { card: 0, beat: 2 }] }).ok, false, 'one card plays once');
+});
+
+test('he goes first on a tie, unless the card is quick', () => {
+  const s = fightOf(newRun(FILM, 1));
+  const f = s.fight!;
+  f.marks = [{ beat: 4, damage: 3, target: 'nadia' }];
+  f.hand = ['shove', 'duck', 'trash_lid', 'shove', 'shove'];
+  const late = apply(s, { t: 'commit', plays: [{ card: 2, beat: 4 }] }).events.find((e) => e.t === 'slash');
+  assert.ok(late && late.t === 'slash' && late.amount === 3, 'the lid lands after his hit');
+  const quick = apply(s, { t: 'commit', plays: [{ card: 1, beat: 4 }] }).events.find((e) => e.t === 'slash');
+  assert.ok(quick && quick.t === 'slash' && quick.amount === 0, 'duck is quick and braces first');
+});
+
+test('stagger pushes his next mark later, and past beat 8 it is lost', () => {
+  const s = fightOf(newRun(FILM, 1));
+  const f = s.fight!;
+  f.marks = [{ beat: 7, damage: 3, target: 'nadia' }];
+  f.hand = ['scream', 'shove', 'shove', 'shove', 'shove'];
+  const { events } = apply(s, { t: 'commit', plays: [{ card: 0, beat: 2 }] });
+  assert.ok(events.some((e) => e.t === 'staggered' && e.to === null));
+  assert.ok(!events.some((e) => e.t === 'slash'));
+});
+
+test('friends act on their beats without being told', () => {
+  const s0 = newRun(FILM, 1);
+  s0.cast.push(newMember('penny'));
+  const s = fightOf(s0);
+  const strikes = apply(s, { t: 'commit', plays: [] }).events.filter((e) => e.t === 'strike' && e.who === 'penny');
+  assert.deepEqual(strikes.map((e) => (e.t === 'strike' ? e.beat : 0)), CAST.penny.beats.filter((b) => b <= BEATS));
+});
+
+test('the dark makes friends and cards a beat slower unless someone has a light', () => {
   const s = newRun(FILM, 1);
-  const pv = preview(s, { t: 'wait' });
-  assert.ok(pv.ok && pv.attackAfter);
-  const { state, events } = apply(s, { t: 'wait' });
-  assert.ok(events.some((e) => e.t === 'battleStart'));
-  if (state.outcome === 'playing') {
-    assert.equal(state.act, 1);
-    assert.equal(state.place, act(state).start);
-  }
+  s.act = 1;
+  s.cast.push(newMember('penny'));
+  assert.deepEqual(beatsOf(s, s.cast[1]), [2, 4, 6, 8]);
+  assert.equal(readyAt(s, 'shove'), 2);
+  assert.equal(readyAt(s, 'chainsaw'), 7);
+  s.deck.push('flashlight');
+  assert.deepEqual(beatsOf(s, s.cast[1]), CAST.penny.beats);
+  assert.equal(readyAt(s, 'shove'), 1);
 });
 
-function battleOf(s: RunState): { state: RunState; events: GameEvent[] } {
-  return apply(s, { t: 'wait' });
-}
+test('a mid-film fight ends at the notch, and overkill carries a little', () => {
+  const s = fightOf(newRun(FILM, 1));
+  s.killerHp = 62;
+  s.fight!.hand = ['chainsaw', 'shove', 'shove', 'shove', 'shove'];
+  const r = apply(s, { t: 'commit', plays: [{ card: 0, beat: 6 }] });
+  assert.ok(r.events.some((e) => e.t === 'fightEnd' && e.outcome === 'fled'));
+  assert.equal(r.state.fight, null);
+  assert.equal(r.state.act, 1);
+  assert.equal(r.state.killerHp, 48, 'overkill carries up to half a segment');
+});
 
-test('battle events run forward in time and replay to the state the engine ends on', () => {
+test('used-up cards leave her deck', () => {
+  const s = fightOf(newRun(FILM, 1));
+  s.deck.push('firecrackers');
+  s.fight!.hand = ['firecrackers', 'shove', 'shove', 'shove', 'shove'];
+  const r = apply(s, { t: 'commit', plays: [{ card: 0, beat: 4 }] });
+  assert.ok(!r.state.deck.includes('firecrackers'));
+});
+
+test('a trap fires at the start of the next fight', () => {
   const s = newRun(FILM, 1);
-  s.cast[0].items = ['pocket_knife', 'flashlight'];
-  const { state, events } = battleOf(s);
-  let last = 0;
-  const hp: Record<string, number> = {};
-  for (const e of events) {
-    if (!('at' in e)) continue;
-    assert.ok(e.at >= last, `${e.t} at ${e.at} after ${last}`);
-    last = e.at;
-    if (e.t === 'battleStart') for (const p of e.party) hp[p.id] = p.hp;
-    if (e.t === 'slash') hp[e.target] = e.hp;
-    if (e.t === 'healed') hp[e.who] = e.hp;
-  }
-  assert.equal(hp.nadia, state.cast[0].hp);
+  s.traps = [{ kind: 'hit', amount: 5 }];
+  const f = fightOf(s);
+  const r = apply(f, { t: 'commit', plays: [] });
+  const first = r.events.find((e) => e.t === 'strike');
+  assert.ok(first && first.t === 'strike' && first.beat === 0 && first.who === 'trap');
+  assert.deepEqual(r.state.traps, []);
 });
 
-test('the dark slows everyone unless someone carries a light', () => {
-  const m = newRun(FILM, 1).cast[0];
-  assert.ok(swingOf(m, true).interval > swingOf(m, false).interval);
-  let s = newRun(FILM, 1);
-  s = apply(s, { t: 'wait' }).state;
-  if (s.outcome !== 'playing') return;
-  s.cast[0].items = ['flashlight'];
-  const { events } = battleOf(s);
-  const start = events.find((e) => e.t === 'battleStart');
-  assert.ok(start && start.t === 'battleStart' && start.dark && start.lit);
-});
-
-test('a burn deals its number, then one less each second', () => {
+test('the finale ends at dawn, sooner for every setup that called for help', () => {
   const s = newRun(FILM, 1);
-  s.cast[0].items = ['gas_can'];
-  const { events } = battleOf(s);
-  const burns = events.filter((e) => e.t === 'burn').map((e) => (e.t === 'burn' ? e.amount : 0));
-  assert.deepEqual(burns.slice(0, 3), [5, 4, 3]);
-});
-
-test('an alert character swings right away', () => {
-  const s = newRun(FILM, 1);
-  s.cast[0].skills.push('light_sleeper');
-  const start = battleOf(s).events.find((e) => e.t === 'battleStart');
-  assert.ok(start && start.t === 'battleStart' && start.party[0].next < swingOf(s.cast[0], false).interval);
-});
-
-test('a heavy swings slower and harder than a quick one', () => {
-  const rex = { id: 'rex', hp: 14, maxHp: 14, items: [], skills: [], alive: true };
-  const penny = { id: 'penny', hp: 7, maxHp: 7, items: [], skills: [], alive: true };
-  assert.ok(swingOf(rex, false).interval > swingOf(penny, false).interval);
-  assert.ok(swingOf(rex, false).damage > swingOf(penny, false).damage);
+  s.act = 2;
+  s.time = 1;
+  s.dawnSooner = 1;
+  s.cast[0].hp = 999;
+  s.cast[0].maxHp = 999;
+  let f = apply(s, { t: 'wait' }).state;
+  assert.equal(f.fight!.dawnIn, FILMS[FILM].dawn - 1);
+  let rounds = 0;
+  while (f.fight && rounds < 20) { f = apply(f, { t: 'commit', plays: [] }).state; rounds++; }
+  assert.equal(f.outcome, 'won');
+  assert.equal(rounds, FILMS[FILM].dawn - 1);
 });
 
 test('he goes for the linebacker first', () => {
-  let s = newRun(FILM, 1);
-  s.spots.dock_friend.character = 'earl';
-  s = apply(s, { t: 'travel', to: 'dock' }).state;
-  s = apply(s, { t: 'interact', who: 'nadia', spot: 'dock_friend' }).state;
-  const { events } = battleOf(s);
-  const start = events.find((e) => e.t === 'battleStart');
-  assert.ok(start && start.t === 'battleStart' && start.target === 'earl');
+  const s0 = newRun(FILM, 1);
+  s0.cast.push(newMember('earl'));
+  assert.ok(fightOf(s0).fight!.marks.every((m) => m.target === 'earl'));
 });
 
 test('the hint before travelling names what a place most likely holds', () => {
@@ -227,96 +292,87 @@ test('runs differ: friends and picks are drawn per seed', () => {
   const offers = new Set<string>();
   for (let seed = 1; seed <= 20; seed++) {
     const s = newRun(FILM, seed);
-    const friends = Object.values(s.spots).map((x) => x.character).filter(Boolean) as string[];
-    assert.equal(new Set(friends).size, friends.length, 'no friend turns up twice');
-    friends.forEach((f) => seen.add(f));
+    const fr = Object.values(s.spots).map((x) => x.character).filter(Boolean) as string[];
+    assert.equal(new Set(fr).size, fr.length, 'no friend turns up twice');
+    fr.forEach((f) => seen.add(f));
     offers.add(JSON.stringify(s.spots.lost_found.offers));
   }
   assert.ok(seen.size >= 9, `only ${seen.size} friends ever turn up`);
   assert.ok(offers.size >= 5, 'picks vary');
 });
 
-test('a biker hits back, a stoner calms him, a lifeguard patches the most hurt', () => {
-  const s = newRun(FILM, 1);
-  s.cast.push({ id: 'bruno', hp: 15, maxHp: 15, items: [], skills: ['hits_back', 'trash_talk'], alive: true });
-  let { events } = battleOf(s);
-  assert.ok(events.some((e) => e.t === 'blast' && e.who === 'bruno'));
-  const calm = newRun(FILM, 1);
-  calm.cast[0].hp = 30;
-  calm.cast[0].maxHp = 30;
-  calm.cast[0].skills.push('stare_down');
-  events = battleOf(calm).events;
-  const slash = events.find((e) => e.t === 'slash');
-  assert.ok(slash && slash.t === 'slash' && slash.amount === KILLERS.groundskeeper.attacks[0].damage - 1);
-  const hurt = newRun(FILM, 1);
-  hurt.cast[0].hp = 5;
-  hurt.cast.push({ id: 'wendy', hp: 9, maxHp: 9, items: [], skills: ['lifeguard'], alive: true });
-  events = battleOf(hurt).events;
-  assert.ok(events.some((e) => e.t === 'healed' && e.who === 'nadia' && e.at === 0));
-});
-
 test('if Nadia falls the film is lost', () => {
-  const s = newRun(FILM, 1);
+  const s = fightOf(newRun(FILM, 1));
   s.cast[0].hp = 1;
-  const { state } = battleOf(s);
-  assert.equal(state.outcome, 'lost');
+  let r = { state: s, events: [] as GameEvent[] };
+  for (let i = 0; i < 10 && r.state.fight; i++) r = apply(r.state, { t: 'commit', plays: [] });
+  assert.equal(r.state.outcome, 'lost');
 });
 
-function commands(s: RunState): Command[] {
+/** A legal set of plays: random cards on random beats, within energy. */
+function randomPlays(s: RunState, rng: Rng): Play[] {
+  const f = s.fight!;
+  const plays: Play[] = [];
+  let energy = f.energy;
+  f.hand.forEach((card, i) => {
+    if (rng.next() < 0.3 || CARDS[card].cost > energy) return;
+    const from = readyAt(s, card);
+    plays.push({ card: i, beat: from + Math.floor(rng.next() * (BEATS - from + 1)) });
+    energy -= CARDS[card].cost;
+  });
+  return plays;
+}
+
+function prepCommands(s: RunState): Command[] {
   const cmds: Command[] = [{ t: 'wait' }];
   for (const p of act(s).places) cmds.push({ t: 'travel', to: p.id });
-  for (const m of s.cast.filter((c) => c.alive)) {
-    for (const sp of place(s).spots) {
-      if (!isLive(s, sp)) continue;
-      const options = sp.kind === 'pick' ? offersAt(s, sp).map((_, i) => i) : [undefined];
-      for (const option of options) {
-        cmds.push({ t: 'interact', who: m.id, spot: sp.id, option });
-        for (let d = 0; d < m.items.length; d++) cmds.push({ t: 'interact', who: m.id, spot: sp.id, option, drop: d });
-      }
-    }
-    m.items.forEach((_, slot) => {
-      cmds.push({ t: 'use', who: m.id, slot });
-      for (const o of s.cast) if (o.alive && o.id !== m.id) cmds.push({ t: 'hand', who: m.id, slot, to: o.id }, { t: 'hand', who: m.id, slot, to: o.id, swap: 0 });
-    });
+  for (const sp of place(s).spots) {
+    if (!isLive(s, sp)) continue;
+    if (sp.kind === 'pick') {
+      offersAt(s, sp).forEach((o, option) => {
+        if ('card' in o) cmds.push({ t: 'interact', spot: sp.id, option });
+        else for (const m of friends(s)) cmds.push({ t: 'interact', spot: sp.id, option, who: m.id });
+      });
+    } else if (sp.kind === 'trash') {
+      s.deck.forEach((_, option) => cmds.push({ t: 'interact', spot: sp.id, option }));
+    } else cmds.push({ t: 'interact', spot: sp.id });
   }
+  s.deck.forEach((_, card) => cmds.push({ t: 'use', card }));
   return cmds;
 }
 
 function checkInvariants(s: RunState): void {
   const f = FILMS[FILM];
-  for (const m of s.cast) {
-    assert.ok(m.items.length <= f.slots, 'two items');
-    assert.ok(m.skills.length <= f.skillCap, 'skill cap');
-  }
+  for (const m of s.cast) assert.ok(m.id === f.lead || m.skills.length <= f.skillCap, 'skill cap');
   assert.ok(s.time >= 0, 'time');
-}
-
-function randomPilot(seed: number): RunState {
-  const rng = new Rng(seed);
-  let s = newRun(FILM, seed);
-  for (let step = 0; step < 500 && s.outcome === 'playing'; step++) {
-    const legal = commands(s).filter((c) => preview(s, c).ok);
-    assert.ok(legal.length > 0, `stranded at step ${step}`);
-    const pick = legal.length > 1 && rng.next() < 0.92 ? legal[1 + Math.floor(rng.next() * (legal.length - 1))] : legal[0];
-    s = apply(s, pick).state;
-    checkInvariants(s);
+  assert.ok(s.killerHp >= 0 && s.killerHp <= KILLERS[f.killer].hp, 'his health');
+  if (s.fight) {
+    assert.ok(s.fight.hand.length <= HAND, 'hand');
+    assert.ok(s.fight.round <= 40, 'a fight that never ends');
+    assert.equal(s.fight.hand.length + s.fight.draw.length + s.fight.discard.length, s.deck.length, 'every card is somewhere');
   }
-  return s;
 }
 
-/** Takes the most valuable thing it can reach each turn: a rough stand-in for a player who cares. */
-function greedyPilot(seed: number): RunState {
+function pilot(seed: number, greedy: boolean): RunState {
   const rng = new Rng(seed);
   let s = newRun(FILM, seed);
-  for (let step = 0; step < 500 && s.outcome === 'playing'; step++) {
-    const here = commands(s).filter((c) => c.t === 'interact' && preview(s, c).ok);
-    const away = act(s).places.filter((p) => p.id !== s.place && p.spots.some((x) => isLive(s, x)));
-    let cmd: Command = { t: 'wait' };
-    if (here.length) cmd = here[Math.floor(rng.next() * here.length)];
-    else if (away.length) cmd = { t: 'travel', to: away[Math.floor(rng.next() * away.length)].id };
-    const pv = preview(s, cmd);
-    if (!pv.ok || (pv.attackAfter && cmd.t !== 'wait')) cmd = { t: 'wait' };
-    s = apply(s, cmd).state;
+  for (let step = 0; step < 800 && s.outcome === 'playing'; step++) {
+    if (s.fight) {
+      const plays = randomPlays(s, rng);
+      assert.ok(preview(s, { t: 'commit', plays }).ok, 'random plays are legal');
+      s = apply(s, { t: 'commit', plays }).state;
+    } else {
+      const legal = prepCommands(s).filter((c) => preview(s, c).ok);
+      assert.ok(legal.length > 0, `stranded at step ${step}`);
+      let cmd = legal[1 + Math.floor(rng.next() * (legal.length - 1))] ?? legal[0];
+      if (greedy) {
+        const here = legal.filter((c) => c.t === 'interact' && !(preview(s, c) as { attackAfter?: boolean }).attackAfter);
+        const away = act(s).places.filter((p) => p.id !== s.place && p.spots.some((x) => isLive(s, x)));
+        cmd = here.length ? here[Math.floor(rng.next() * here.length)] : away.length ? { t: 'travel', to: away[Math.floor(rng.next() * away.length)].id } : { t: 'wait' };
+        if (!preview(s, cmd).ok) cmd = { t: 'wait' };
+      }
+      s = apply(s, cmd).state;
+    }
     checkInvariants(s);
   }
   return s;
@@ -326,8 +382,8 @@ test('pilots always reach the credits or a loss without getting stuck', () => {
   const random = { won: 0, lost: 0, playing: 0 };
   const greedy = { won: 0, lost: 0, playing: 0 };
   for (let seed = 1; seed <= 300; seed++) {
-    random[randomPilot(seed).outcome] += 1;
-    greedy[greedyPilot(seed).outcome] += 1;
+    random[pilot(seed, false).outcome] += 1;
+    greedy[pilot(seed, true).outcome] += 1;
   }
   assert.equal(random.playing + greedy.playing, 0);
   console.log(`     random pilots: ${random.won} won, ${random.lost} lost`);
