@@ -40,7 +40,7 @@ export function Glyph({ k, size = 14 }: { k: string; size?: number }) {
 
 const DEFS: Record<string, { name: string; def: string }> = {
   hit: { name: 'Hit', def: 'Takes that much off him.' },
-  burn: { name: 'Burn', def: 'He takes that much at the end of each round, then 1 less. More burn adds on.' },
+  burn: { name: 'Burn', def: 'He takes that much at the end of each round, then 1 less. A bigger burn replaces a smaller one.' },
   blind: { name: 'Blind', def: 'His next swings miss, that many of them.' },
   stagger: { name: 'Stagger', def: 'His next swing lands that many beats later. Pushed past the last beat, it never lands.' },
   weaken: { name: 'Weaken', def: 'His swings take that much less, for the rest of the fight.' },

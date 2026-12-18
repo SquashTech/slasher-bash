@@ -41,6 +41,7 @@ the card fight in `battle.md` and the Final Girl's deck in `prep-phase.md`.
 | His health | 75 for the whole film, notches at 60 and 35 | Overkill carries up to half of the next fight's segment |
 | Mid-film stalling | After round 3, each round his swings hit 1 harder | So a fight can't stall |
 | Finale | 6 written rounds, armor 1, then he keeps escalating | Dawn after 6 rounds, 1 sooner per call for help (at least 2) |
+| Burn | Road flare 3, lighter 2, gas can 8, molotov 6. A bigger burn replaces a smaller one | |
 | The dark | Without a light, friends act a beat later and cards are 1 slower | Any light card in her deck, or Night eyes |
 | Targeting | Loud friends first, else lowest health | |
 | Trait cap | 2 per friend | |
@@ -57,6 +58,3 @@ A random pilot wins about 1 in 300. That only shows every run ends. Balance is f
 
 ## Open questions this raised
 - **Tap and drag.** Tap puts a card on its earliest beat, drag moves it later. Confirm by playing.
-- **Burn still stacks.** The road flare dropped to Burn 3, but the lighter and the flare played
-  every round still build a big tick in the long finale. If it still dominates, burn could
-  refresh to the higher value instead of adding.

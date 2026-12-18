@@ -193,7 +193,7 @@ export function resolveRound(state: RunState, plays: Play[], rng: Rng, events: G
     events.push({ t: 'trigger', beat, who, source, effect: e });
     switch (e.kind) {
       case 'hit': strike(who, e.amount); break;
-      case 'burn': f.burn += e.amount; break;
+      case 'burn': f.burn = Math.max(f.burn, e.amount); break;
       case 'blind': f.blind += e.amount; break;
       case 'weaken': f.weak += e.amount; break;
       case 'brace': brace += e.amount; break;
