@@ -240,18 +240,6 @@ test('a mid-film fight ends at the notch, and overkill carries a little', () => 
   assert.equal(r.state.killerHp, 48, 'overkill carries up to half the next segment');
 });
 
-test('a bigger burn replaces a smaller one instead of adding', () => {
-  const s = fightOf(newRun(FILM, 1));
-  s.fight!.burn = 2;
-  s.fight!.hand = ['road_flare', 'shove', 'shove', 'shove', 'shove'];
-  const hp = s.killerHp;
-  const r = apply(s, { t: 'commit', plays: [{ card: 0, beat: 3 }] });
-  const tick = r.events.find((e) => e.t === 'burn');
-  assert.ok(tick && tick.t === 'burn' && tick.amount === 3, 'burn 3 over burn 2 ticks 3, not 5');
-  assert.equal(r.state.fight!.burn, 2);
-  assert.equal(hp - r.state.killerHp, 3);
-});
-
 test('used-up cards leave her deck', () => {
   const s = fightOf(newRun(FILM, 1));
   s.deck.push('firecrackers');

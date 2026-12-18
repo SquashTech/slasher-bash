@@ -53,7 +53,7 @@ export const CARDS: Record<string, CardDef> = Object.fromEntries(
     card('slingshot', 'Slingshot', 2, ['throw'], 0, 3, 'muscle', [hit(2)]),
     card('cherry_bombs', 'Cherry bombs', 2, ['throw', 'fire'], 2, 4, 'muscle', [hit(8)], ONCE),
     card('camera', 'Instant camera', 2, ['throw', 'light'], 1, 2, 'outsmart', [blind(2)]),
-    card('road_flare', 'Road flare', 2, ['light', 'fire'], 1, 3, 'outsmart', [burn(3), light]),
+    card('road_flare', 'Road flare', 2, ['light', 'fire'], 1, 3, 'outsmart', [burn(4), light], ONCE),
     card('headlamp', 'Headlamp', 2, ['light', 'gear'], 1, 2, 'survive', [brace(2), light]),
     card('letterman', 'Letterman jacket', 2, ['gear'], 1, 1, 'survive', [brace(3)], Q),
     card('catchers_mask', "Catcher's mask", 2, ['gear'], 1, 1, 'survive', [brace(5)]),

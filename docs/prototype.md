@@ -41,7 +41,7 @@ the card fight in `battle.md` and the Final Girl's deck in `prep-phase.md`.
 | His health | 75 for the whole film, notches at 60 and 35 | Overkill carries up to half of the next fight's segment |
 | Mid-film stalling | After round 3, each round his swings hit 1 harder | So a fight can't stall |
 | Finale | 6 written rounds, armor 1, then he keeps escalating | Dawn after 6 rounds, 1 sooner per call for help (at least 2) |
-| Burn | Road flare 3, lighter 2, gas can 8, molotov 6. A bigger burn replaces a smaller one | |
+| Burn | Stacks. Road flare Burn 4 and used up once played (2026-12-18 per user direction); lighter 2 every round | The lighter still builds slowly over a long fight |
 | The dark | Without a light, friends act a beat later and cards are 1 slower | Any light card in her deck, or Night eyes |
 | Targeting | Loud friends first, else lowest health | |
 | Trait cap | 2 per friend | |

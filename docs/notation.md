@@ -33,9 +33,7 @@ the Final Girl carries items, as cards (`prep-phase.md`). Not yet built.
   percentage on the item, because the seconds they save depend on who holds them.
 - **Tap a keyword for its one-line definition.** The glossary on the canvas is the full list.
 
-- **Burn takes one number**: he takes N at the end of each round, then 1 less. A bigger burn
-  replaces a smaller one instead of adding (2026-12-18 per user direction), so playing fire every
-  round keeps it lit rather than building a huge tick.
+## What the engine changed
 - **Burn takes one number**: he takes N, then 1 less each second (Slay the Spire's poison).
   It used to be an amount and a duration.
 - **Stun reads as Stagger N**, shown in seconds. Same behaviour.
