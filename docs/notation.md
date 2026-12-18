@@ -5,6 +5,20 @@ role-first cast cards (option 3). The ask was: items need one clean notation wit
 distinct keywords and visible numbers, and the cast needs roles you can read at a glance
 (who hits hardest, who lasts longest, who supports). The comparison canvas: https://claude.ai/artifact/4XkaXsUzyHcrnJCfdRFJaG
 
+## What the card fight changes
+
+2026-12-18, per user direction: fights are a card game on a timeline (`battle.md`), and only
+the Final Girl carries items, as cards (`prep-phase.md`). Not yet built.
+
+- **A card shows cost and speed** in its top corners: energy, and "ready at beat N or later".
+  Its edge colour shows which strategy it leans toward (muscle, outsmart, escape).
+- **Swing in seconds goes away.** A friend's speed is where they sit on the 8-beat timeline.
+- **Quick** is a new keyword: the card beats him on the same beat.
+- **Triggers move to the timeline**: OPENING becomes round start, ON HIT becomes when this
+  friend acts, WHEN HURT becomes when he targets this friend.
+- **"Show the consequence on the holder" becomes the ghost** on the timeline: the result
+  against his marks before Commit.
+
 ## Rules for the notation
 - **Three stats, always the same words and colours.** Health (green), Hit (red, what one swing
   takes off him), Swing (white, seconds between swings, matching the timer fill).

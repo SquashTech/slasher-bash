@@ -3,6 +3,9 @@
 Built 2026-12-15 and rebuilt 2026-12-16, per user direction, on the rules in `prep-phase.md`
 and `battle.md`: places with hotspots, two items plus skills, timer battles, shifting acts.
 
+2026-12-18: the two-item hands and the timer battle are superseded by the card fight and the
+Final Girl's deck. This page describes what the prototype still runs.
+
 ## The loop
 1. **Menu**: a rainy storefront, Reel Time Video in neon. "Walk in".
 2. **Shelf**: Camp Bloodlake is the only tape you can rent.

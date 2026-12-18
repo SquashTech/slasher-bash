@@ -14,7 +14,8 @@ https://claude.ai/artifact/CAgvg3ZSqcndcZYEjiUEDq (boards 4 and 4b).
 - **Every Time-costing action gets a preview** before it is committed. The preview shows the
   Time before and after, and Confirm / Cancel. The player never spends Time by accident.
 - **Bottom tray:** a cast strip (Final Girl plus recruited friends, each with health). Tapping a
-  character focuses them, and the tray shows that character's items and skills.
+  character focuses them. Since 2026-12-18 the tray shows the Final Girl's deck and each
+  friend's traits; there are no item slots.
 - **Searching is a gamble.** Drawers, chests and fridges hide their contents until searched.
   Some archetypes can reduce the variance.
 - **Never too many tags on the board.** Clutter is a bug.
@@ -24,8 +25,9 @@ https://claude.ai/artifact/CAgvg3ZSqcndcZYEjiUEDq (boards 4 and 4b).
 - **Every action is a real choice.** The prototype's Prep was "click whatever's there". Three
   levers fix it:
   - **Time is tight.** The stretch before an attack buys roughly half of what's on offer.
-  - **Choices exclude each other.** A full hand, choose-one rewards (Slay the Spire's card pick),
-    and options that leave.
+  - **Choices exclude each other.** Choose-one rewards (Slay the Spire's card pick), options
+    that leave, and since 2026-12-18 the deck itself: a weak card thins out the good draws, so
+    walking past an item can be the smart move.
   - **The next attack is telegraphed** (Into the Breach). The player sees what he brings ("he's
     got the chainsaw") so a choice has something to answer.
 - **The location shifts through a film.** Each act is a new scene, and horror tropes change
@@ -46,23 +48,57 @@ https://claude.ai/artifact/CAgvg3ZSqcndcZYEjiUEDq (boards 4 and 4b).
   each showing what it costs to go there.
 - **An act break changes the places**: new ones open, old ones close or change.
 - **The cast never splits up.** Everyone moves together, so there's no one to send anywhere.
-  Splitting up means too much micromanagement. Handing an item to a friend works anywhere.
+  Splitting up means too much micromanagement.
 
-### Items and skills
+### Runtime and marks
 
-2026-12-16, per user direction. Replaces weight, Carry, the 4-item cap and the Party Pack
-(decided 2026-10-12).
+2026-12-18, per user direction:
 
-- **Every character holds two items.** No weight, no Carry stat.
-- **Items enhance the character's attack**: damage, attack speed, on-hit effects (burn, stun,
-  blind). Found on the map, swappable, lost when the carrier falls.
-- **Skills belong to a character for the whole film** and can touch anything, the Time economy
-  included: cheaper searches, cheaper recruiting, he goes for this one first, a heal at dawn.
-  Skills are the only thing that bends Time, which keeps them a different kind of reward.
-- **No Pack.** The decision lives in the full hand: a third item means drop one or walk past.
-- **Handing an item to a friend** stays, so the question is "who carries this", not "keep it for
-  later".
-- **Only the cast fights.** Everything a character carries and knows counts in the battle.
+- **A film runs about 90 minutes**, like a real one. The prototype's 60 is a placeholder.
+- **Attack marks are fixed on the scrub bar.** Fights do not spend Time (see `battle.md`), so
+  each Prep stretch is exactly as long as the scrub bar shows.
+
+### Cards, friends and skills
+
+2026-12-18, per user direction. Replaces "every character holds two items", handing items to
+friends and items lost with their carrier (decided 2026-12-16). Managing several inventories
+was tedious.
+
+- **Only the Final Girl carries things, as a deck.** Picking up an item adds its card to her
+  deck. Nothing has a slot, so there is no full hand to manage.
+- **Skills are what friends bring; cards are what she carries.** Friends never hold cards and
+  skills never become cards.
+- **Skills come in two kinds:**
+  - **Prep perks** bend Time: cheaper searches, travel or recruiting, extra search draws. They
+    stay the only thing that bends Time.
+  - **Friend traits** fire on their own in a fight: when the friend acts, when he targets
+    them, at round start, when they're low.
+- **A friend's skills die with them.** Losing the map nerd makes every search dearer for the
+  rest of the film.
+- **The Final Girl has one built-in trait** (Second wind). Everything else she gains is cards.
+- **A skill pick offers a mix**: cards for her deck, or a trait taught to a friend. Each offer
+  shows which kind it is with a quiet mark (a card frame or a friend silhouette). Taking a trait
+  asks which friend learns it, with each friend's preview.
+
+### Setups
+
+2026-12-18, per user direction:
+
+- **A setup spends Time now for an effect waiting at a later fight.** One shape in the engine
+  for all of them.
+- **Traps fire at the start of the next fight**, before beat 1, then are used up. Location
+  doesn't matter. A trap waits as a small glyph by the clock.
+- **Finale setups** bring dawn sooner (the payphone, the radio) or unlock the film's exit (the
+  keys, gas for the car).
+- **A setup that is worth it every run is free, not a choice.** It should cost more or carry a
+  catch.
+
+### Trash cans
+
+2026-12-18, per user direction:
+
+- **A rare spot that removes one card from her deck** for Time. One use per can, so a thin-deck
+  run can't camp at it.
 
 ### Run variety
 
@@ -78,31 +114,34 @@ https://claude.ai/artifact/CAgvg3ZSqcndcZYEjiUEDq (boards 4 and 4b).
   likely holds, and whether a skill or a friend waits there, so a run can chase a plan.
 - **Slightly fewer items a run**: a search costs 0:04, up from 0:03. A pilot that grabs
   everything nearby found about 13% less (11.1 items down to 9.6).
+- **Each film's loot pool answers its killer** (2026-12-18): fire and doors against a spawning
+  killer, wake-up cards against a dream killer.
 
 ### Healing
 
 2026-12-16, per user direction. No free healing between acts. Health carries from one attack
-to the next, and it only comes back through something the player chose and assigned: an item
-someone carries (used in Prep for Time, or firing on its own in a fight) or a skill someone
-holds.
+to the next, and it only comes back through something the player chose: a card in her deck or
+a friend's trait.
 
 ## Placeholder values (flagged, not decided)
 
 | Value | Placeholder | Why |
 |---|---|---|
-| Hand to a friend | free | Cheap enough that the hand is about who, not when |
-| Item slots | 2 per character | Per user direction; listed so it can be tuned |
-| Skills on recruit | 1 per friend | Proposed starting point |
+| Traits per friend | 2 (their own plus one) | Stops one friend becoming the whole build |
+| Skill picks that offer a trait | About one in three | Too few starves friend builds; too many stalls her deck |
+| Trash a card | 0:04 | Same as a search |
+| Set a trap | 0:04 | Same as a search |
 | Things per place | 4 to 5 | Matches the old tag cap |
 | Travel between places | 0:02 to 0:03 | Close to a search, so leaving is a real spend |
 
 ## Open questions
 
+- **How does Prep fill 90 minutes?** The move to 90 was partly because fights would spend Time.
+  They don't, so all of it is Prep: half again what the prototype has. Either Prep costs scale
+  up, or the film stays nearer 60 and the length is flavour. To settle by playing.
 - **Can the cast split up?** Sending a friend to search the shed while you stay at the cabin
   is the genre's oldest mistake and would double what one stretch of Time buys. It needs a
   price, such as whoever is alone when he attacks fights alone. Shipped as "together" until
   decided.
-- **Where do skills come from?** Proposal: each friend arrives with one, and choices in a film
-  offer one of two.
-- **How many skills can a character hold?** Unbounded skills drift toward the stacking a cap on
-  items avoids.
+- **Teaching a friend is a bet on them surviving.** If trait offers keep feeling like traps,
+  bias them toward the healthier friends.
