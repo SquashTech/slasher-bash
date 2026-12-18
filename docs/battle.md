@@ -81,7 +81,7 @@ they are outmuscling, outsmarting or escaping him.
 | Energy | 3 a round, none carried over | Carrying over invites hoarding |
 | Rounds to a notch | 3 to 5 | |
 | Finale dawn | 6 rounds | Long enough that killing him stays an option |
-| Notches | Evenly spaced | Move one if a fight runs long |
+| Notches | Set per killer, growing segments (15 / 25 / 35 for the Groundskeeper) | The first attack is a lesson the starter deck can survive. 2026-12-18 per user direction |
 | Readable actors per round | About 8 | A spawning killer needs a cap or grouping ("×3") |
 
 ## Open questions

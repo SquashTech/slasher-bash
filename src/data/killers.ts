@@ -8,6 +8,7 @@ export const KILLERS: Record<string, KillerDef> = {
     name: 'The Groundskeeper',
     sprite: 'groundskeeper_sack',
     hp: 75,
+    notches: [60, 35],
     attacks: [
       { armor: 0, dark: false, finale: false, tell: 'He comes with the machete',
         rounds: [r([4, 2], [7, 2]), r([3, 2], [6, 3]), r([2, 2], [5, 2], [8, 2])] },

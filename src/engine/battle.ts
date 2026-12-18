@@ -11,7 +11,7 @@ export const HAND = 5;
 export const ENERGY = 3;
 /** Mid-film rounds past this many hit 1 harder each, so a fight can't stall forever. */
 const PATIENCE = 3;
-/** Overkill past a notch carries, up to this share of a segment. */
+/** Overkill past a notch carries, up to this share of the next fight's segment. */
 const CARRY = 0.5;
 
 export function attackOf(state: RunState): KillerAttack {
@@ -102,10 +102,7 @@ function layout(state: RunState, round: number): Mark[] {
 
 /** Where this fight ends: the next notch on his bar, or 0 in the finale. */
 export function notchFor(state: RunState): number {
-  const f = FILMS[state.film];
-  const max = KILLERS[f.killer].hp;
-  const segments = f.marks.length;
-  return attackOf(state).finale ? 0 : Math.round(max * (1 - (state.act + 1) / segments));
+  return attackOf(state).finale ? 0 : KILLERS[FILMS[state.film].killer].notches[state.act] ?? 0;
 }
 
 export function startFight(state: RunState, rng: Rng, events: GameEvent[]): void {
@@ -319,7 +316,7 @@ export function endFight(state: RunState, outcome: FightEnd): void {
   state.fight = null;
   if (outcome === 'lost') { state.outcome = 'lost'; return; }
   if (outcome === 'killed' || outcome === 'dawn') { state.outcome = 'won'; return; }
-  const film = FILMS[state.film];
-  const segment = KILLERS[film.killer].hp / film.marks.length;
+  const next = KILLERS[FILMS[state.film].killer].notches[state.act + 1] ?? 0;
+  const segment = f.notch - next;
   state.killerHp = Math.max(state.killerHp, Math.round(f.notch - segment * CARRY));
 }

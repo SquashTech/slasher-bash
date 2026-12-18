@@ -173,7 +173,7 @@ test('reaching his mark starts a fight with a hand, energy and his marks laid ou
   assert.equal(f.hand.length, HAND);
   assert.equal(f.energy, ENERGY);
   assert.ok(f.marks.length > 0 && f.marks.every((m) => m.target === 'nadia'));
-  assert.equal(f.notch, 50);
+  assert.equal(f.notch, 60);
   assert.equal(preview(s, { t: 'travel', to: 'dock' }).ok, false, 'no Prep during a fight');
 });
 
@@ -221,7 +221,7 @@ test('the dark makes friends and cards a beat slower unless someone has a light'
   const s = newRun(FILM, 1);
   s.act = 1;
   s.cast.push(newMember('penny'));
-  assert.deepEqual(beatsOf(s, s.cast[1]), [2, 4, 6, 8]);
+  assert.deepEqual(beatsOf(s, s.cast[1]), [2, 5, 8]);
   assert.equal(readyAt(s, 'shove'), 2);
   assert.equal(readyAt(s, 'chainsaw'), 7);
   s.deck.push('flashlight');
@@ -231,13 +231,13 @@ test('the dark makes friends and cards a beat slower unless someone has a light'
 
 test('a mid-film fight ends at the notch, and overkill carries a little', () => {
   const s = fightOf(newRun(FILM, 1));
-  s.killerHp = 62;
+  s.killerHp = 66;
   s.fight!.hand = ['chainsaw', 'shove', 'shove', 'shove', 'shove'];
   const r = apply(s, { t: 'commit', plays: [{ card: 0, beat: 6 }] });
   assert.ok(r.events.some((e) => e.t === 'fightEnd' && e.outcome === 'fled'));
   assert.equal(r.state.fight, null);
   assert.equal(r.state.act, 1);
-  assert.equal(r.state.killerHp, 48, 'overkill carries up to half a segment');
+  assert.equal(r.state.killerHp, 48, 'overkill carries up to half the next segment');
 });
 
 test('used-up cards leave her deck', () => {

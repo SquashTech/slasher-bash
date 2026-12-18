@@ -100,6 +100,8 @@ export interface KillerDef {
   sprite: string;
   /** His health for the whole film. */
   hp: number;
+  /** Where each mid-film fight ends on his bar, in order. */
+  notches: number[];
   attacks: KillerAttack[];
 }
 

@@ -36,8 +36,9 @@ the card fight in `battle.md` and the Final Girl's deck in `prep-phase.md`.
 | Search / take / recruit / pick / use / setup / trash | 0:04 / 0:01 / 0:04 / 0:02 / 0:01 / 0:04 / 0:04 | Travel 0:02 to 0:03 per place |
 | Hand, energy | 5 cards, 3 energy a round | |
 | Starting deck | 3 Shove, 3 Duck, 1 Scream | Deck can't go below 5 |
-| Cards | 48 in `src/data/items.ts` | Cost, speed and every number are placeholders |
-| His health | 75 for the whole film, notches at 50 and 25 | Overkill carries up to half a segment |
+| Cards | 48 in `src/data/items.ts` | Big cards give more per energy than small ones, paid for by landing late. Every number is a placeholder |
+| Friends | Heavies hit 3 once, tanks 1 twice, quick friends 1 three times, support 1 | Weak on their own: a friends build comes from traits, Rally and Pep |
+| His health | 75 for the whole film, notches at 60 and 35 | Overkill carries up to half of the next fight's segment |
 | Mid-film stalling | After round 3, each round his swings hit 1 harder | So a fight can't stall |
 | Finale | 6 written rounds, armor 1, then he keeps escalating | Dawn after 6 rounds, 1 sooner per call for help (at least 2) |
 | The dark | Without a light, friends act a beat later and cards are 1 slower | Any light card in her deck, or Night eyes |
@@ -46,7 +47,7 @@ the card fight in `battle.md` and the Final Girl's deck in `prep-phase.md`.
 | Leaving | Penny at 0:50, the machete at 0:44, Moss at 0:30, the gas can at 0:10 | |
 
 A pilot that takes the cabin's four spots and waits loses every film, mostly in acts 2 and 3.
-A random pilot wins about 1 in 25. That only shows every run ends. Balance is for playing.
+A random pilot wins about 1 in 300. That only shows every run ends. Balance is for playing.
 
 ## Not in yet
 - Escape. No film has an exit yet.
@@ -56,5 +57,6 @@ A random pilot wins about 1 in 25. That only shows every run ends. Balance is fo
 
 ## Open questions this raised
 - **Tap and drag.** Tap puts a card on its earliest beat, drag moves it later. Confirm by playing.
-- **First fight strength.** A strong deck with six friends ends the first attack in one round.
-  A solo Nadia with the starter deck dies in about five.
+- **Burn still stacks.** The road flare dropped to Burn 3, but the lighter and the flare played
+  every round still build a big tick in the long finale. If it still dominates, burn could
+  refresh to the higher value instead of adding.
